@@ -1,0 +1,2279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zia &amp; Sons — Uniform Shop POS</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#7A1C28" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#fdf2f4',
+              100: '#fbe2e6',
+              200: '#f5c2ca',
+              300: '#ec97a5',
+              400: '#df6377',
+              500: '#cb3b54',
+              600: '#7A1C28',
+              700: '#641520',
+              800: '#53141d',
+              900: '#47141c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Hide number input arrows */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+
+    /* Dark Reports Theme */
+    #view-reports {
+      background-color: #0b0f14;
+      color: #f1f5f9;
+      border-radius: 1.25rem;
+      padding: 1.25rem;
+    }
+    .report-card {
+      background-color: #131820;
+      border: 1px solid #222a36;
+      border-radius: 1rem;
+    }
+    .report-card-white {
+      background-color: #ffffff;
+      color: #0b0f14;
+      border-radius: 1rem;
+    }
+
+    /* 80mm Thermal Receipt Print Styling */
+    @media print {
+      body * { visibility: hidden !important; }
+      #receiptPrintArea, #receiptPrintArea * { visibility: visible !important; }
+      #receiptPrintArea {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 80mm !important;
+        margin: 0 !important;
+        padding: 6px 8px !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-family: 'Courier New', Courier, monospace !important;
+        font-size: 11px !important;
+        line-height: 1.35 !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased overflow-x-hidden">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-[#0b0f14] text-white sticky top-0 z-30 shadow-md border-b border-slate-800 no-print">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Live Date/Clock -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-white text-[#0b0f14] flex items-center justify-center shadow-sm shrink-0 font-black text-xl">
+          Z
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-black leading-tight tracking-tight truncate">Zia &amp; Sons</h1>
+          <p class="text-[11px] font-medium text-slate-400 truncate">Uniform Shop POS &bull; Habib Public</p>
+        </div>
+        <div class="hidden md:flex flex-col border-l border-slate-800 pl-3 ml-1 shrink-0">
+          <span id="liveDate" class="text-[11px] font-medium text-slate-400"></span>
+          <span id="liveTime" class="text-xs font-extrabold text-white"></span>
+        </div>
+        <div class="flex items-center gap-1.5 pl-2 shrink-0">
+          <span id="syncStatusPill" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-800 text-slate-200 border border-slate-700">
+            Checking...
+          </span>
+          <button type="button" onclick="syncNow()" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-brand-600 hover:bg-brand-700 text-white transition">
+            Sync Now
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="flex items-center gap-1 sm:gap-1.5 overflow-x-auto py-1">
+        <button onclick="switchTab('pos')" id="tab-pos" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
+          POS
+        </button>
+        <button onclick="switchTab('inventory')" id="tab-inventory" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
+          Inventory
+        </button>
+        <button onclick="switchTab('invoices')" id="tab-invoices" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
+          Invoices
+        </button>
+        <button onclick="switchTab('udhar')" id="tab-udhar" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 whitespace-nowrap">
+          <span>Udhaar</span>
+          <span id="udharBadge" class="hidden ml-0.5 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-300 text-slate-900">0</span>
+        </button>
+        <button onclick="switchTab('reports')" id="tab-reports" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
+          Reports
+        </button>
+        <button onclick="switchTab('backup')" id="tab-backup" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap">
+          Backup &amp; Sync
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-[1600px] mx-auto p-3 sm:p-5 no-print">
+
+    <!-- ==================== VIEW 1: POS BILLING ==================== -->
+    <section id="view-pos" class="flex flex-col lg:flex-row gap-4 items-start">
+      <!-- Left: Search, Categories & Product Cards -->
+      <div class="w-full lg:flex-1 flex flex-col gap-4">
+        <div class="bg-white rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200 flex flex-col gap-3">
+          <div class="relative">
+            <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+            </svg>
+            <input
+              type="text"
+              id="posSearch"
+              oninput="renderPOSGrid()"
+              placeholder="Search item (e.g. Shirt, Shoes, Track, Good Choice, Socks, Coat)..."
+              class="w-full pl-11 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition"
+            />
+          </div>
+          <div id="categoryPills" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+        </div>
+
+        <div id="posProductGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4"></div>
+      </div>
+
+      <!-- Right: Invoice Cart Panel -->
+      <aside class="w-full lg:w-[400px] xl:w-[430px] shrink-0 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col lg:sticky lg:top-20 max-h-[calc(100vh-6rem)] overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-extrabold text-slate-900">Current Invoice</h2>
+            <span id="cartItemCount" class="px-2 py-0.5 text-xs font-bold rounded-full bg-brand-100 text-brand-700">0</span>
+          </div>
+          <button onclick="clearCart()" class="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition">Clear</button>
+        </div>
+
+        <div id="cartItemsContainer" class="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[140px]"></div>
+
+        <div class="border-t border-slate-200 bg-slate-50 p-3.5 space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div class="relative">
+              <input
+                type="text"
+                id="custName"
+                autocomplete="off"
+                oninput="showCustomerSuggestions(this.value)"
+                onfocus="showCustomerSuggestions(this.value)"
+                placeholder="Customer Name (type A, B...)"
+                class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              <div id="custSuggestionsBox" class="hidden absolute left-0 right-0 bottom-full mb-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto z-50 divide-y divide-slate-100"></div>
+            </div>
+            <input type="tel" id="custPhone" placeholder="Phone (03xx-...)" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+
+          <div class="space-y-1.5 text-sm">
+            <div class="flex justify-between text-slate-600">
+              <span>Subtotal</span>
+              <span id="cartSubtotal" class="font-semibold text-slate-800">Rs. 0</span>
+            </div>
+            <div class="flex items-center justify-between text-slate-600 gap-2">
+              <span>Discount (Rs.)</span>
+              <input type="number" id="cartDiscount" min="0" value="0" oninput="recalcTotals()" class="w-24 text-right px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div class="flex justify-between items-center pt-1.5 border-t border-slate-200">
+              <span class="text-base font-extrabold text-slate-900">Grand Total</span>
+              <span id="cartGrandTotal" class="text-lg font-extrabold text-brand-700">Rs. 0</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Payment Method</label>
+            <div class="grid grid-cols-5 gap-1">
+              <button type="button" onclick="setPaymentMode('Cash')" id="pm-Cash" class="pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border transition">Cash</button>
+              <button type="button" onclick="setPaymentMode('EasyPaisa')" id="pm-EasyPaisa" class="pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border transition">EasyPaisa</button>
+              <button type="button" onclick="setPaymentMode('JazzCash')" id="pm-JazzCash" class="pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border transition">JazzCash</button>
+              <button type="button" onclick="setPaymentMode('Bank Transfer')" id="pm-Bank Transfer" class="pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border transition">Bank</button>
+              <button type="button" onclick="setPaymentMode('Udhaar')" id="pm-Udhaar" class="pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border transition">Udhaar</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 items-end">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Amount Paid (Rs.)</label>
+              <input type="number" id="amountPaid" min="0" placeholder="0" oninput="recalcTotals()" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div id="balanceBox" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-right">
+              <div id="balanceLabel" class="text-[10px] font-bold uppercase text-slate-500">Balance</div>
+              <div id="balanceValue" class="text-sm font-extrabold text-slate-800">Rs. 0</div>
+            </div>
+          </div>
+
+          <button onclick="saveAndPrintInvoice()" class="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+            </svg>
+            <span>Save &amp; Print Receipt (80mm)</span>
+          </button>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ==================== VIEW 2: INVENTORY ==================== -->
+    <section id="view-inventory" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Inventory Management</h2>
+          <p class="text-xs text-slate-500">Edit prices, stock quantities, or upload your own real product photo from PC.</p>
+        </div>
+        <button onclick="openProductModal()" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Add New Item</span>
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-bold">
+              <tr>
+                <th class="px-4 py-3">Item</th>
+                <th class="px-4 py-3">Category</th>
+                <th class="px-4 py-3">Price / Range</th>
+                <th class="px-4 py-3">Stock Qty</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="inventoryTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: SAVED INVOICES ==================== -->
+    <section id="view-invoices" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Saved Invoices</h2>
+          <p class="text-xs text-slate-500">View past bills and reprint 80mm thermal receipts anytime.</p>
+        </div>
+        <div class="relative w-full sm:w-72">
+          <input
+            type="text"
+            id="invoiceSearch"
+            oninput="renderInvoicesTable()"
+            placeholder="Search invoice # or customer..."
+            class="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-bold">
+              <tr>
+                <th class="px-4 py-3">Invoice #</th>
+                <th class="px-4 py-3">Date / Time</th>
+                <th class="px-4 py-3">Customer</th>
+                <th class="px-4 py-3">Items</th>
+                <th class="px-4 py-3">Payment</th>
+                <th class="px-4 py-3">Total</th>
+                <th class="px-4 py-3">Paid</th>
+                <th class="px-4 py-3">Balance</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="invoicesTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: UDHAR LEDGER ==================== -->
+    <section id="view-udhar" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Udhaar Ledger (Credit Book)</h2>
+          <p class="text-xs text-slate-500">Track pending customer balances and record payments received.</p>
+        </div>
+        <div class="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-right">
+          <div class="text-[10px] font-bold uppercase text-rose-600">Total Pending Udhaar</div>
+          <div id="totalPendingUdhar" class="text-lg font-black text-rose-700">Rs. 0</div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-bold">
+              <tr>
+                <th class="px-4 py-3">Customer</th>
+                <th class="px-4 py-3">Phone</th>
+                <th class="px-4 py-3">Total Credit</th>
+                <th class="px-4 py-3">Total Paid</th>
+                <th class="px-4 py-3">Remaining</th>
+                <th class="px-4 py-3">Last Updated</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="udharTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4B: REPORTS (DARK THEME) ==================== -->
+    <section id="view-reports" class="hidden space-y-5 shadow-xl">
+      <!-- Time Filter Pills -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button onclick="setReportRange('today')" id="rf-today" class="rf-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition">Aaj</button>
+          <button onclick="setReportRange('7d')" id="rf-7d" class="rf-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition">7 din</button>
+          <button onclick="setReportRange('30d')" id="rf-30d" class="rf-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition">Mahina (30 din)</button>
+        </div>
+        <span class="text-xs text-slate-400 font-medium">Zia &amp; Sons Sales &amp; Udhaar Summary</span>
+      </div>
+
+      <!-- 6 Metric Summary Cards (3x2 Grid) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div class="report-card-white p-5 flex flex-col justify-between shadow-sm">
+          <div class="text-xs font-semibold text-slate-600">Kul sale</div>
+          <div id="rep-kul-sale" class="text-2xl sm:text-3xl font-black tracking-tight mt-2">Rs 0</div>
+          <div id="rep-bill-count" class="text-xs font-semibold text-slate-500 mt-1">0 bills</div>
+        </div>
+        <div class="report-card p-5 flex flex-col justify-between">
+          <div class="text-xs font-semibold text-slate-400">Udhaar diya</div>
+          <div id="rep-udhaar-diya" class="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2">Rs 0</div>
+          <div class="text-[11px] text-slate-500 mt-1">Selected period credit</div>
+        </div>
+        <div class="report-card p-5 flex flex-col justify-between">
+          <div class="text-xs font-semibold text-slate-400">Udhaar wasool</div>
+          <div id="rep-udhaar-wasool" class="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2">Rs 0</div>
+          <div class="text-[11px] text-slate-500 mt-1">Recovered in period</div>
+        </div>
+        <div class="report-card p-5 flex flex-col justify-between">
+          <div class="text-xs font-semibold text-slate-400">Discount diya</div>
+          <div id="rep-discount" class="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2">Rs 0</div>
+          <div class="text-[11px] text-slate-500 mt-1">Total discounts</div>
+        </div>
+        <div class="report-card p-5 flex flex-col justify-between">
+          <div class="text-xs font-semibold text-slate-400">Kul udhaar baqi</div>
+          <div id="rep-udhaar-baqi" class="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2">Rs 0</div>
+          <div class="text-[11px] text-slate-500 mt-1">Overall pending balance</div>
+        </div>
+        <div class="report-card p-5 flex flex-col justify-between">
+          <div class="text-xs font-semibold text-slate-400">Cash me aaya</div>
+          <div id="rep-cash-in" class="text-2xl sm:text-3xl font-black text-white tracking-tight mt-2">Rs 0</div>
+          <div id="rep-wallet-breakdown" class="text-[11px] text-slate-400 mt-1 truncate">EasyPaisa / JazzCash / Bank: Rs 0</div>
+        </div>
+      </div>
+
+      <!-- Bar Chart Card -->
+      <div class="report-card p-5">
+        <h3 class="text-sm sm:text-base font-extrabold text-white mb-5">Pichhle 7 din ki sale</h3>
+        <div id="rep-7day-chart" class="flex items-end justify-between gap-2 sm:gap-4 h-44 pt-6 px-1"></div>
+      </div>
+
+      <!-- Top Selling Items Card -->
+      <div class="report-card p-5">
+        <h3 class="text-sm sm:text-base font-extrabold text-white mb-3">Sab se zyada bikne wali cheezein</h3>
+        <div id="rep-top-items" class="divide-y divide-slate-800/80"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: BACKUP, CLOUD SYNC & LOW-STOCK ALERTS ==================== -->
+    <section id="view-backup" class="hidden max-w-4xl mx-auto space-y-4">
+      <!-- Cloud Sync Settings (Supabase) -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Offline-First Cloud Sync (Supabase)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Net band ho tab bhi bills/stock local save honge. Net aate hi queue automatically sync hogi.</p>
+          </div>
+          <span id="pendingQueueBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">0 queued</span>
+        </div>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Supabase Project URL</label>
+            <input type="url" id="sbUrlInput" placeholder="https://xxxx.supabase.co" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Supabase Publishable / anon Key</label>
+            <input type="password" id="sbKeyInput" placeholder="sb_publishable_... or eyJ..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="saveSyncConfig()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition">Save Sync Keys</button>
+          <button type="button" onclick="syncNow()" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold transition">Sync Queue Now</button>
+          <span id="lastSyncLabel" class="text-xs text-slate-500 ml-auto">Last sync: Never</span>
+        </div>
+      </div>
+
+      <!-- Low Stock Attention Notification Settings -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Low-Stock Attention Notifications</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Jab kisi item ka stock threshold se kam ho jaye, PC browser notification + beep alert bajega (aur optional ntfy topic par bhi bhej sakte hain).</p>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Low Stock Threshold (pcs)</label>
+            <input type="number" id="lowStockThresholdInput" min="1" value="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-600 mb-1">Optional ntfy Topic (Free Alerts)</label>
+            <input type="text" id="ntfyTopicInput" placeholder="e.g. zia-pos-alerts-991 (leave blank for PC only)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="saveAlertConfig()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition">Save Alert Settings</button>
+          <button type="button" onclick="requestDesktopNotificationPermission()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition">Enable PC Attention Alert</button>
+          <button type="button" onclick="testLowStockAttention()" class="px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs sm:text-sm font-bold transition">Test Alert &amp; Sound</button>
+        </div>
+      </div>
+
+      <!-- Backup & Restore -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Backup &amp; Restore Data</h2>
+          <p class="text-xs text-slate-500 mt-1">Download a JSON backup regularly to keep it safe on your PC or Google Drive.</p>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4 pt-2">
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+            <h3 class="font-bold text-slate-900 text-sm">Export Backup (JSON)</h3>
+            <p class="text-xs text-slate-500">Downloads all your shop data into a single backup file.</p>
+            <button onclick="exportBackupJSON()" class="w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition">Download Backup File</button>
+          </div>
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+            <h3 class="font-bold text-slate-900 text-sm">Restore Backup (JSON)</h3>
+            <p class="text-xs text-slate-500">Upload a previously saved JSON backup file to restore data.</p>
+            <input type="file" id="restoreFileInput" accept=".json,application/json" onchange="importBackupJSON(event)" class="hidden" />
+            <button onclick="document.getElementById('restoreFileInput').click()" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold shadow-sm transition">Upload &amp; Restore</button>
+          </div>
+        </div>
+        <div class="pt-4 border-t border-slate-200 flex items-center justify-between">
+          <div class="text-xs text-slate-500">Want to reload the official Habib Public price list &amp; default vector illustrations (including Shoes &amp; Socks)?</div>
+          <button onclick="resetToDefaultPriceList()" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-bold transition">Reset Defaults</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL 1: SELECT SIZE & QUANTITY ==================== -->
+  <div id="selectItemModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="relative h-48 bg-slate-50 border-b border-slate-200 flex items-center justify-center p-4">
+        <div id="modalItemImage" class="w-36 h-36 flex items-center justify-center"></div>
+        <button onclick="closeSelectModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white hover:bg-slate-100 text-slate-600 shadow border border-slate-200 flex items-center justify-center">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+        <span id="modalItemCategory" class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-brand-600 text-white text-[11px] font-bold shadow"></span>
+      </div>
+      <div class="p-5 space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h3 id="modalItemName" class="text-lg font-extrabold text-slate-900 leading-snug"></h3>
+            <p id="modalItemStock" class="text-xs font-semibold text-emerald-600 mt-0.5"></p>
+          </div>
+          <div id="modalItemPrice" class="text-xl font-extrabold text-brand-700 shrink-0"></div>
+        </div>
+
+        <!-- Size Selector -->
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Select Size &amp; Price</label>
+          <div id="modalSizeGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-40 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Quantity Selector -->
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Quantity</label>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="adjustModalQty(-1)" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xl font-bold flex items-center justify-center transition">-</button>
+            <input type="number" id="modalQtyInput" min="1" value="1" class="w-20 h-11 text-center rounded-xl border border-slate-300 text-lg font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <button type="button" onclick="adjustModalQty(1)" class="w-11 h-11 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xl font-bold flex items-center justify-center transition">+</button>
+            <div class="flex-1 text-right">
+              <div class="text-[11px] font-semibold text-slate-400">Line Subtotal</div>
+              <div id="modalLineTotal" class="text-base font-extrabold text-slate-900">Rs. 0</div>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="addSelectedItemToCart()" class="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-sm shadow-md transition">
+          Add to Cart
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: ADD / EDIT INVENTORY PRODUCT (WITH PHOTO UPLOAD) ==================== -->
+  <div id="productFormModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <h3 id="productFormTitle" class="text-base font-extrabold text-slate-900">Edit Uniform Item</h3>
+        <button onclick="closeProductModal()" class="text-slate-400 hover:text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="saveProductForm(event)" class="p-5 space-y-3.5 overflow-y-auto">
+        <input type="hidden" id="prodId" />
+        <input type="hidden" id="prodUploadedBase64" />
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Item Name</label>
+          <input type="text" id="prodName" required placeholder="e.g. Shirt" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Category</label>
+            <select id="prodCategory" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="Shirts & Pants">Shirts &amp; Pants</option>
+              <option value="Girls">Girls</option>
+              <option value="Girls College">Girls College</option>
+              <option value="Sweaters">Sweaters</option>
+              <option value="Winter / Outerwear">Winter / Outerwear</option>
+              <option value="PT Uniform">PT Uniform</option>
+              <option value="Shoes">Shoes</option>
+              <option value="Accessories">Accessories</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Stock Quantity</label>
+            <input type="number" id="prodStock" required min="0" placeholder="50" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Base / Fixed Price (Rs.)</label>
+          <input type="number" id="prodPrice" required min="1" placeholder="1050" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          <p class="text-[11px] text-slate-400 mt-1">Neeche har size ka alag price aur stock quantity manage kar sakte hain.</p>
+        </div>
+
+        <div id="prodSizeStockWrapper" class="hidden p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-700">Size-wise Stock &amp; Price</label>
+            <span class="text-[10px] font-semibold text-slate-500">Total auto-calculates</span>
+          </div>
+          <div id="prodSizeStockList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+        </div>
+
+        <div class="p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 space-y-2">
+          <label class="block text-xs font-bold text-slate-700">Upload Real Product Photo (Optional)</label>
+          <div class="flex items-center gap-3">
+            <div id="prodPhotoPreview" class="w-16 h-16 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0"></div>
+            <div class="flex-1 space-y-1.5">
+              <input type="file" id="prodPhotoInput" accept="image/*" onchange="handlePhotoUpload(event)" class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100" />
+              <button type="button" onclick="clearUploadedPhoto()" class="text-[11px] font-semibold text-rose-600 hover:underline">Use default SVG illustration</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeProductModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: UDHAR PAYMENT SETTLEMENT ==================== -->
+  <div id="udharPayModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Receive Udhar Payment</h3>
+        <button onclick="closeUdharPayModal()" class="text-slate-400 hover:text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="submitUdharPayment(event)" class="p-5 space-y-4">
+        <input type="hidden" id="udharPayId" />
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div id="udharPayName" class="text-sm font-bold text-slate-900"></div>
+          <div class="text-xs text-slate-500 mt-0.5">Remaining Balance: <span id="udharPayRemaining" class="font-extrabold text-rose-600"></span></div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Amount Received (Rs.)</label>
+          <input type="number" id="udharPayAmount" required min="1" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="fillFullUdhar()" class="flex-1 py-2 rounded-xl border border-brand-200 bg-brand-50 text-brand-700 text-xs font-bold hover:bg-brand-100">Full Amount</button>
+          <button type="submit" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm">Save Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: 80mm THERMAL RECEIPT PREVIEW ==================== -->
+  <div id="receiptModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 no-print">
+        <h3 class="text-sm font-extrabold text-slate-900">Thermal Receipt Preview (80mm)</h3>
+        <button onclick="closeReceiptModal()" class="text-slate-400 hover:text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="overflow-y-auto p-4 bg-slate-200 flex justify-center">
+        <div id="receiptPrintArea" class="bg-white w-[302px] p-4 shadow border border-slate-300 font-mono text-[11px] text-black leading-snug"></div>
+      </div>
+      <div class="p-3.5 border-t border-slate-200 flex gap-2 bg-white no-print">
+        <button onclick="closeReceiptModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">Close</button>
+        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          <span>Print 80mm</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    const LS_PRODUCTS = 'ziasons_habib_products_v4';
+    const LS_INVOICES = 'ziasons_habib_invoices_v2';
+    const LS_UDHAR    = 'ziasons_habib_udhar_v2';
+    const LS_UDHAR_PAYMENTS = 'ziasons_habib_udhar_payments_v1';
+    const LS_SYNC_CONFIG = 'ziasons_sync_config_v1';
+    const LS_SYNC_QUEUE = 'ziasons_sync_queue_v1';
+    const LS_ALERT_CONFIG = 'ziasons_alert_config_v1';
+
+    let syncConfig = { url: '', anonKey: '', lastSync: '' };
+    let syncQueue = [];
+    let alertConfig = { lowStockThreshold: 10, ntfyTopic: '', alertedIds: [] };
+    let isSyncing = false;
+
+    function loadSyncAndAlertConfig() {
+      try {
+        syncConfig = { ...syncConfig, ...(JSON.parse(localStorage.getItem(LS_SYNC_CONFIG)) || {}) };
+        syncQueue = JSON.parse(localStorage.getItem(LS_SYNC_QUEUE)) || [];
+        alertConfig = { ...alertConfig, ...(JSON.parse(localStorage.getItem(LS_ALERT_CONFIG)) || {}) };
+        if (!Array.isArray(alertConfig.alertedIds)) alertConfig.alertedIds = [];
+      } catch (e) {}
+      const urlEl = document.getElementById('sbUrlInput');
+      const keyEl = document.getElementById('sbKeyInput');
+      const thrEl = document.getElementById('lowStockThresholdInput');
+      const ntfyEl = document.getElementById('ntfyTopicInput');
+      if (urlEl) urlEl.value = syncConfig.url || '';
+      if (keyEl) keyEl.value = syncConfig.anonKey || '';
+      if (thrEl) thrEl.value = alertConfig.lowStockThreshold || 10;
+      if (ntfyEl) ntfyEl.value = alertConfig.ntfyTopic || '';
+      updateSyncUI();
+    }
+
+    function saveSyncConfig() {
+      syncConfig.url = (document.getElementById('sbUrlInput').value || '').trim().replace(/\/+$/, '');
+      syncConfig.anonKey = (document.getElementById('sbKeyInput').value || '').trim();
+      localStorage.setItem(LS_SYNC_CONFIG, JSON.stringify(syncConfig));
+      showToast('Supabase sync keys saved!');
+      updateSyncUI();
+      if (navigator.onLine && syncConfig.url && syncConfig.anonKey) {
+        syncNow();
+      }
+    }
+
+    function saveAlertConfig() {
+      alertConfig.lowStockThreshold = Math.max(1, Number(document.getElementById('lowStockThresholdInput').value || 10));
+      alertConfig.ntfyTopic = (document.getElementById('ntfyTopicInput').value || '').trim();
+      localStorage.setItem(LS_ALERT_CONFIG, JSON.stringify(alertConfig));
+      showToast('Low-stock alert settings saved!');
+      checkLowStockAlerts(true);
+    }
+
+    function enqueueSync(table, row) {
+      syncQueue.push({ table, row, queuedAt: Date.now() });
+      localStorage.setItem(LS_SYNC_QUEUE, JSON.stringify(syncQueue));
+      updateSyncUI();
+      if (navigator.onLine && syncConfig.url && syncConfig.anonKey) {
+        syncNow();
+      }
+    }
+
+    function updateSyncUI() {
+      const pill = document.getElementById('syncStatusPill');
+      const qBadge = document.getElementById('pendingQueueBadge');
+      const lastLbl = document.getElementById('lastSyncLabel');
+      const online = navigator.onLine;
+      const configured = Boolean(syncConfig.url && syncConfig.anonKey);
+
+      if (pill) {
+        if (isSyncing) {
+          pill.textContent = 'Syncing...';
+          pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/20 text-sky-200 border border-sky-400/40';
+        } else if (!online) {
+          pill.textContent = `Offline (${syncQueue.length} queued)`;
+          pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40';
+        } else if (!configured) {
+          pill.textContent = 'Local Only (No Keys)';
+          pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-700 text-slate-200 border border-slate-600';
+        } else if (syncQueue.length > 0) {
+          pill.textContent = `Pending Sync (${syncQueue.length})`;
+          pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40';
+        } else {
+          pill.textContent = 'Online • Synced';
+          pill.className = 'px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40';
+        }
+      }
+      if (qBadge) qBadge.textContent = `${syncQueue.length} queued`;
+      if (lastLbl) lastLbl.textContent = `Last sync: ${syncConfig.lastSync || 'Never'}`;
+    }
+
+    async function syncNow() {
+      if (!navigator.onLine) {
+        showToast('Abhi net off hai — bills local queue mein safe hain.', 'info');
+        updateSyncUI();
+        return;
+      }
+      if (!syncConfig.url || !syncConfig.anonKey) {
+        showToast('Backup & Sync tab mein Supabase URL aur anon key daalein.', 'info');
+        updateSyncUI();
+        return;
+      }
+      if (isSyncing) return;
+      isSyncing = true;
+      updateSyncUI();
+
+      try {
+        const remaining = [];
+        for (const item of syncQueue) {
+          const res = await fetch(`${syncConfig.url}/rest/v1/${item.table}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': syncConfig.anonKey,
+              'Authorization': `Bearer ${syncConfig.anonKey}`,
+              'Prefer': 'resolution=merge-duplicates'
+            },
+            body: JSON.stringify(item.row)
+          });
+          if (!res.ok) remaining.push(item);
+        }
+        syncQueue = remaining;
+        localStorage.setItem(LS_SYNC_QUEUE, JSON.stringify(syncQueue));
+        syncConfig.lastSync = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        localStorage.setItem(LS_SYNC_CONFIG, JSON.stringify(syncConfig));
+        showToast(syncQueue.length === 0 ? 'Supabase cloud sync complete!' : `${syncQueue.length} items still pending sync.`, 'success');
+      } catch (err) {
+        showToast('Sync failed — will retry when net is stable.', 'info');
+      } finally {
+        isSyncing = false;
+        updateSyncUI();
+      }
+    }
+
+    function playAttentionBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = [880, 1174, 880];
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.value = 0.14;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.16);
+          osc.stop(ctx.currentTime + i * 0.16 + 0.13);
+        });
+      } catch (e) {}
+    }
+
+    async function requestDesktopNotificationPermission() {
+      if (!('Notification' in window)) {
+        showToast('Is browser mein desktop notification support nahi hai.', 'error');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        showToast('PC Attention Notifications ON ho gayi!');
+        new Notification('Zia & Sons POS', { body: 'Low-stock attention alerts are active.' });
+      } else {
+        showToast('Notification permission allow nahi hui.', 'info');
+      }
+    }
+
+    function sendAttentionNotification(title, body) {
+      showToast(`ATTENTION: ${title} — ${body}`, 'error');
+      playAttentionBeep();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body, requireInteraction: true });
+        } catch (e) {}
+      }
+      if (alertConfig.ntfyTopic && navigator.onLine) {
+        fetch(`https://ntfy.sh/${encodeURIComponent(alertConfig.ntfyTopic)}`, {
+          method: 'POST',
+          headers: { 'Title': title, 'Priority': 'urgent' },
+          body
+        }).catch(() => {});
+      }
+    }
+
+    function checkLowStockAlerts(forceTest = false) {
+      const threshold = Number(alertConfig.lowStockThreshold || 10);
+      const lowItems = products.filter(p => Number(p.stock || 0) <= threshold);
+      if (lowItems.length === 0) return;
+
+      const currentIds = new Set(lowItems.map(p => p.id));
+      alertConfig.alertedIds = alertConfig.alertedIds.filter(id => currentIds.has(id));
+
+      const newlyLow = forceTest ? lowItems.slice(0, 5) : lowItems.filter(p => !alertConfig.alertedIds.includes(p.id));
+      if (newlyLow.length === 0) return;
+
+      newlyLow.forEach(p => {
+        if (!alertConfig.alertedIds.includes(p.id)) alertConfig.alertedIds.push(p.id);
+      });
+      localStorage.setItem(LS_ALERT_CONFIG, JSON.stringify(alertConfig));
+
+      const summary = newlyLow.map(p => `${p.name} (${p.stock} qty)`).join(', ');
+      sendAttentionNotification('Low Stock Attention!', `Refill needed: ${summary}`);
+    }
+
+    function testLowStockAttention() {
+      const threshold = Number(alertConfig.lowStockThreshold || 10);
+      const lowItems = products.filter(p => Number(p.stock || 0) <= threshold);
+      if (lowItems.length > 0) {
+        checkLowStockAlerts(true);
+      } else {
+        sendAttentionNotification('Low Stock Test Alert', `No item is below ${threshold} qty right now. Sound & alert work!`);
+      }
+    }
+
+    // ---------- Realistic Shaded Vector Illustrations (Boys, Girls, College & Shoes) ----------
+    function getUniformSVG(iconType) {
+      const svgs = {
+        shirt: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gWhiteShirt" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#e2e8f0"/>
+              <stop offset="25%" stop-color="#ffffff"/>
+              <stop offset="75%" stop-color="#ffffff"/>
+              <stop offset="100%" stop-color="#cbd5e1"/>
+            </linearGradient>
+            <linearGradient id="gMaroonTie" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#962332"/>
+              <stop offset="100%" stop-color="#5a111b"/>
+            </linearGradient>
+          </defs>
+          <path d="M47 16 L73 16 L71 25 L49 25 Z" fill="#cbd5e1"/>
+          <path d="M36 22 L48 16 L72 16 L84 22 L106 37 L96 56 L84 47 L84 106 L36 106 L36 47 L24 56 L14 37 Z" fill="url(#gWhiteShirt)" stroke="#94a3b8" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M48 16 L59 31 L43 32 L38 23 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M72 16 L61 31 L77 32 L82 23 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round"/>
+          <line x1="60" y1="30" x2="60" y2="106" stroke="#cbd5e1" stroke-width="1.5"/>
+          <polygon points="56,28 64,28 62.5,35 57.5,35" fill="url(#gMaroonTie)"/>
+          <polygon points="57.5,35 62.5,35 65.5,72 60,79 54.5,72" fill="url(#gMaroonTie)" stroke="#470d14" stroke-width="0.8"/>
+          <path d="M68 44 L80 44 L80 57 L74 60 L68 57 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+          <path d="M71 48 L77 48 L77 54 L74 56 L71 54 Z" fill="#7A1C28"/>
+          <text x="74" y="54" text-anchor="middle" font-size="5" font-weight="bold" fill="#fff">H</text>
+          <line x1="17" y1="41" x2="27" y2="54" stroke="#94a3b8" stroke-width="1.5"/>
+          <line x1="103" y1="41" x2="93" y2="54" stroke="#94a3b8" stroke-width="1.5"/>
+        </svg>`,
+
+        pant: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gMaroonFabric" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#5e131d"/>
+              <stop offset="28%" stop-color="#8b202f"/>
+              <stop offset="50%" stop-color="#6b1622"/>
+              <stop offset="72%" stop-color="#8b202f"/>
+              <stop offset="100%" stop-color="#4e0f17"/>
+            </linearGradient>
+          </defs>
+          <rect x="33" y="14" width="54" height="10" rx="2" fill="#521019" stroke="#3b0910" stroke-width="1.2"/>
+          <path d="M33 24 L87 24 L92 108 L66 108 L60 50 L54 108 L28 108 Z" fill="url(#gMaroonFabric)" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M60 24 L60 44 C60 46 57 47 56 47" fill="none" stroke="#3b0910" stroke-width="1.4"/>
+          <rect x="38" y="13" width="3" height="11" fill="#3b0910"/>
+          <rect x="52" y="13" width="3" height="11" fill="#3b0910"/>
+          <rect x="65" y="13" width="3" height="11" fill="#3b0910"/>
+          <rect x="79" y="13" width="3" height="11" fill="#3b0910"/>
+          <circle cx="60" cy="19" r="1.8" fill="#cbd5e1"/>
+          <line x1="44" y1="30" x2="41" y2="106" stroke="#a63645" stroke-width="1.2" opacity="0.6"/>
+          <line x1="76" y1="30" x2="79" y2="106" stroke="#a63645" stroke-width="1.2" opacity="0.6"/>
+        </svg>`,
+
+        halfpant: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gMaroonShort" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#5e131d"/>
+              <stop offset="30%" stop-color="#8b202f"/>
+              <stop offset="50%" stop-color="#6b1622"/>
+              <stop offset="70%" stop-color="#8b202f"/>
+              <stop offset="100%" stop-color="#4e0f17"/>
+            </linearGradient>
+          </defs>
+          <rect x="28" y="26" width="64" height="11" rx="2" fill="#521019" stroke="#3b0910" stroke-width="1.2"/>
+          <path d="M28 37 L92 37 L96 86 L65 86 L60 58 L55 86 L24 86 Z" fill="url(#gMaroonShort)" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <line x1="60" y1="37" x2="60" y2="55" stroke="#3b0910" stroke-width="1.4"/>
+          <circle cx="60" cy="31.5" r="1.8" fill="#cbd5e1"/>
+          <line x1="25" y1="81" x2="55" y2="81" stroke="#3b0910" stroke-width="1.2" stroke-dasharray="3,2"/>
+          <line x1="65" y1="81" x2="95" y2="81" stroke="#3b0910" stroke-width="1.2" stroke-dasharray="3,2"/>
+        </svg>`,
+
+        boysweater: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gSweater" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#8f2230"/>
+              <stop offset="50%" stop-color="#7A1C28"/>
+              <stop offset="100%" stop-color="#4f1018"/>
+            </linearGradient>
+          </defs>
+          <path d="M36 22 L48 16 L60 40 L72 16 L84 22 L108 38 L102 98 L88 98 L84 48 L84 102 L36 102 L36 48 L32 98 L18 98 L12 38 Z" fill="url(#gSweater)" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M47 16 L60 41 L73 16" fill="none" stroke="#470d14" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M48 16 L60 39 L72 16 Z" fill="#ffffff" opacity="0.92"/>
+          <rect x="36" y="96" width="48" height="8" rx="1" fill="#521019" stroke="#3b0910" stroke-width="1"/>
+          <rect x="18" y="93" width="14" height="6" rx="1" fill="#521019"/>
+          <rect x="88" y="93" width="14" height="6" rx="1" fill="#521019"/>
+        </svg>`,
+
+        girlsweater: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M36 22 L48 16 L60 36 L72 16 L84 22 L108 38 L102 98 L88 98 L84 48 L84 102 L36 102 L36 48 L32 98 L18 98 L12 38 Z" fill="#821e2b" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M48 16 L60 35 L72 16 Z" fill="#f8fafc"/>
+          <rect x="57" y="34" width="6" height="68" fill="#521019" stroke="#3b0910" stroke-width="0.9"/>
+          <circle cx="60" cy="43" r="1.6" fill="#f8fafc"/><circle cx="60" cy="54" r="1.6" fill="#f8fafc"/><circle cx="60" cy="65" r="1.6" fill="#f8fafc"/><circle cx="60" cy="76" r="1.6" fill="#f8fafc"/><circle cx="60" cy="87" r="1.6" fill="#f8fafc"/>
+          <rect x="36" y="96" width="48" height="8" rx="1" fill="#521019"/>
+        </svg>`,
+
+        ptuniform: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M22 26 L34 22 L46 22 L58 26 L68 38 L61 48 L54 42 L54 78 L26 78 L26 42 L19 48 L12 38 Z" fill="#7A1C28" stroke="#3b0910" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M34 22 L40 31 L46 22 Z" fill="#521019"/>
+          <circle cx="46" cy="44" r="4" fill="#ffffff"/>
+          <text x="46" y="46" text-anchor="middle" font-size="5" font-weight="bold" fill="#7A1C28">H</text>
+          <rect x="70" y="20" width="32" height="8" rx="2" fill="#521019"/>
+          <path d="M70 28 L102 28 L105 104 L89 104 L86 52 L83 104 L67 104 Z" fill="#7A1C28" stroke="#3b0910" stroke-width="1.3" stroke-linejoin="round"/>
+          <line x1="72" y1="29" x2="69" y2="102" stroke="#ffffff" stroke-width="1.8" opacity="0.85"/>
+          <line x1="100" y1="29" x2="103" y2="102" stroke="#ffffff" stroke-width="1.8" opacity="0.85"/>
+        </svg>`,
+
+        knottie: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M48 16 L72 16 L67 34 L53 34 Z" fill="#7A1C28" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M53 34 L67 34 L77 92 L60 110 L43 92 Z" fill="#8b202f" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <line x1="50" y1="54" x2="69" y2="44" stroke="#a63645" stroke-width="1.8"/>
+          <line x1="47" y1="74" x2="73" y2="60" stroke="#a63645" stroke-width="1.8"/>
+          <line x1="45" y1="90" x2="75" y2="75" stroke="#a63645" stroke-width="1.8"/>
+        </svg>`,
+
+        elastictie: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M54 32 C34 32 34 10 60 10 C86 10 86 32 66 32" fill="none" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+          <path d="M50 30 L70 30 L66 44 L54 44 Z" fill="#7A1C28" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M54 44 L66 44 L74 96 L60 110 L46 96 Z" fill="#8b202f" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>`,
+
+        cap: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M22 68 C22 36 42 26 62 26 C84 26 98 42 98 68 Z" fill="#7A1C28" stroke="#3b0910" stroke-width="1.4"/>
+          <path d="M16 70 Q60 88 106 72 C102 64 90 62 70 64 Q40 62 16 70 Z" fill="#521019" stroke="#3b0910" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M55 46 L69 46 L69 57 L62 61 L55 57 Z" fill="#ffffff" stroke="#3b0910" stroke-width="0.9"/>
+          <text x="62" y="56" text-anchor="middle" font-size="9" font-weight="900" fill="#7A1C28">H</text>
+        </svg>`,
+
+        belt: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <rect x="10" y="50" width="100" height="22" rx="4" fill="#7A1C28" stroke="#3b0910" stroke-width="1.4"/>
+          <rect x="44" y="44" width="32" height="34" rx="4" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+          <rect x="49" y="49" width="22" height="24" rx="2" fill="#cbd5e1"/>
+          <text x="60" y="67" text-anchor="middle" font-size="16" font-weight="900" fill="#7A1C28">H</text>
+        </svg>`,
+
+        whitesocks: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M58 22 L80 22 L80 68 L98 80 C104 84 102 96 93 96 L64 96 C58 96 58 88 58 82 Z" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+          <rect x="58" y="29" width="22" height="4.5" fill="#7A1C28"/><rect x="58" y="36" width="22" height="3.5" fill="#7A1C28"/>
+          <path d="M28 20 L52 20 L52 72 L72 86 C78 90 76 102 66 102 L34 102 C28 102 28 94 28 86 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+          <rect x="28" y="27" width="24" height="5" fill="#7A1C28"/><rect x="28" y="35" width="24" height="3.5" fill="#7A1C28"/>
+        </svg>`,
+
+        brownsocks: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gBrownSocks" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#4e3122"/>
+              <stop offset="50%" stop-color="#7c4d35"/>
+              <stop offset="100%" stop-color="#43281b"/>
+            </linearGradient>
+          </defs>
+          <path d="M58 22 L80 22 L80 68 L98 80 C104 84 102 96 93 96 L64 96 C58 96 58 88 58 82 Z" fill="#5b3826" stroke="#361f14" stroke-width="1.4" stroke-linejoin="round"/>
+          <rect x="58" y="29" width="22" height="4.5" fill="#d9c2b2"/><rect x="58" y="36" width="22" height="3.5" fill="#d9c2b2"/>
+          <path d="M28 20 L52 20 L52 72 L72 86 C78 90 76 102 66 102 L34 102 C28 102 28 94 28 86 Z" fill="url(#gBrownSocks)" stroke="#361f14" stroke-width="1.4" stroke-linejoin="round"/>
+          <rect x="28" y="27" width="24" height="5" fill="#d9c2b2"/><rect x="28" y="35" width="24" height="3.5" fill="#d9c2b2"/>
+        </svg>`,
+
+        lycrasocks: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M58 22 L80 22 L80 68 L98 80 C104 84 102 96 93 96 L64 96 C58 96 58 88 58 82 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M28 20 L52 20 L52 72 L72 86 C78 90 76 102 66 102 L34 102 C28 102 28 94 28 86 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+          <text x="40" y="64" text-anchor="middle" font-size="6" font-weight="700" fill="#94a3b8">LYCRA</text>
+        </svg>`,
+
+        frock: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M40 20 L50 15 L70 15 L80 20 L98 34 L90 48 L80 41 L82 60 L96 104 L24 104 L38 60 L40 41 L30 48 L22 34 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+          <path d="M40 56 Q60 62 80 56" fill="none" stroke="#7A1C28" stroke-width="3.5"/>
+          <polygon points="57,24 63,24 65,48 60,53 55,48" fill="#7A1C28"/>
+          <path d="M48 15 L60 28 L72 15" fill="none" stroke="#94a3b8" stroke-width="1.4"/>
+        </svg>`,
+
+        kamiz: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <path d="M38 18 L50 13 L70 13 L82 18 L104 34 L96 52 L84 44 L86 108 L34 108 L36 44 L24 52 L16 34 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+          <line x1="60" y1="22" x2="60" y2="52" stroke="#cbd5e1" stroke-width="2"/>
+          <circle cx="60" cy="30" r="1.5" fill="#64748b"/><circle cx="60" cy="39" r="1.5" fill="#64748b"/>
+          <rect x="67" y="48" width="12" height="14" rx="1" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+          <text x="73" y="58" text-anchor="middle" font-size="6.5" font-weight="900" fill="#7A1C28">H</text>
+        </svg>`,
+
+        collegeshirt: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gChalk" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#b48a5c"/>
+              <stop offset="35%" stop-color="#c9a273"/>
+              <stop offset="70%" stop-color="#c29967"/>
+              <stop offset="100%" stop-color="#a67c4e"/>
+            </linearGradient>
+          </defs>
+          <path d="M38 18 L50 13 L70 13 L82 18 L102 36 L98 92 L87 92 L82 46 L86 108 L34 108 L38 46 L33 92 L22 92 L18 36 Z" fill="url(#gChalk)" stroke="#7a5934" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M48 13 L60 28 L72 13" fill="#b48a5c" stroke="#7a5934" stroke-width="1.2"/>
+          <line x1="60" y1="28" x2="60" y2="54" stroke="#7a5934" stroke-width="1.4"/>
+          <circle cx="60" cy="36" r="1.4" fill="#4f371d"/><circle cx="60" cy="45" r="1.4" fill="#4f371d"/>
+          <text x="72" y="64" text-anchor="middle" font-size="9" font-weight="900" fill="#5a111b">H</text>
+        </svg>`,
+
+        shalwar: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <rect x="28" y="16" width="64" height="12" rx="2" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.3"/>
+          <path d="M28 28 L92 28 L98 62 L76 106 L62 106 L60 66 L58 106 L44 106 L22 62 Z" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-linejoin="round"/>
+          <line x1="44" y1="100" x2="58" y2="100" stroke="#cbd5e1" stroke-width="1.5"/>
+          <line x1="62" y1="100" x2="76" y2="100" stroke="#cbd5e1" stroke-width="1.5"/>
+        </svg>`,
+
+        chaddar: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gChaddar" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#8b202f"/>
+              <stop offset="50%" stop-color="#6b1622"/>
+              <stop offset="100%" stop-color="#470d14"/>
+            </linearGradient>
+          </defs>
+          <path d="M26 22 L42 22 L46 66 L60 88 L74 66 L78 22 L94 22 L98 102 L78 102 L76 62 L60 102 L44 62 L42 102 L22 102 Z" fill="url(#gChaddar)" stroke="#3b0910" stroke-width="1.3" stroke-linejoin="round"/>
+        </svg>`,
+
+        coat: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gCoat" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#8c2331"/>
+              <stop offset="55%" stop-color="#6f1723"/>
+              <stop offset="100%" stop-color="#460d14"/>
+            </linearGradient>
+          </defs>
+          <path d="M36 18 L52 13 L60 30 L68 13 L84 18 L106 36 L101 106 L84 106 L80 56 L78 108 L42 108 L40 56 L36 106 L19 106 L14 36 Z" fill="url(#gCoat)" stroke="#380910" stroke-width="1.4" stroke-linejoin="round"/>
+          <polygon points="52,13 60,30 47,56 38,24" fill="#5b121c" stroke="#380910" stroke-width="1"/>
+          <polygon points="68,13 60,30 73,56 82,24" fill="#5b121c" stroke="#380910" stroke-width="1"/>
+          <polygon points="56,30 64,30 62,48 60,52 58,48" fill="#f8fafc"/>
+          <path d="M68 42 L80 42 L80 54 L74 58 L68 54 Z" fill="#fef3c7" stroke="#d97706" stroke-width="1"/>
+          <text x="74" y="52" text-anchor="middle" font-size="7" font-weight="900" fill="#7A1C28">H</text>
+          <circle cx="64" cy="64" r="2.6" fill="#eab308" stroke="#a16207" stroke-width="0.7"/>
+          <circle cx="64" cy="80" r="2.6" fill="#eab308" stroke="#a16207" stroke-width="0.7"/>
+          <rect x="26" y="76" width="12" height="4" rx="1" fill="#5b121c"/>
+          <rect x="74" y="74" width="14" height="4" rx="1" fill="#5b121c"/>
+        </svg>`,
+
+        upper: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gUpper" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#962535"/>
+              <stop offset="55%" stop-color="#751926"/>
+              <stop offset="100%" stop-color="#480e16"/>
+            </linearGradient>
+          </defs>
+          <path d="M44 14 L76 14 L78 24 L42 24 Z" fill="#5b121c" stroke="#380910" stroke-width="1.2"/>
+          <path d="M36 22 L84 22 L106 38 L100 98 L85 98 L82 52 L82 104 L38 104 L38 52 L35 98 L20 98 L14 38 Z" fill="url(#gUpper)" stroke="#380910" stroke-width="1.4" stroke-linejoin="round"/>
+          <line x1="60" y1="14" x2="60" y2="104" stroke="#e2e8f0" stroke-width="2.4"/>
+          <line x1="20" y1="36" x2="36" y2="25" stroke="#ffffff" stroke-width="2"/>
+          <line x1="100" y1="36" x2="84" y2="25" stroke="#ffffff" stroke-width="2"/>
+          <path d="M68 38 L82 38 L82 51 L75 56 L68 51 Z" fill="#ffffff" stroke="#7A1C28" stroke-width="1"/>
+          <text x="75" y="49" text-anchor="middle" font-size="8.5" font-weight="900" fill="#7A1C28">H</text>
+          <rect x="38" y="92" width="44" height="12" rx="1" fill="#5b121c" stroke="#380910" stroke-width="1"/>
+          <line x1="38" y1="96" x2="82" y2="96" stroke="#ffffff" stroke-width="1.4"/>
+          <line x1="38" y1="100" x2="82" y2="100" stroke="#ffffff" stroke-width="1.4"/>
+          <rect x="20" y="90" width="15" height="9" rx="1" fill="#5b121c"/>
+          <rect x="85" y="90" width="15" height="9" rx="1" fill="#5b121c"/>
+        </svg>`,
+
+        handsleeves: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gSleeve" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#5e131d"/>
+              <stop offset="50%" stop-color="#8b202f"/>
+              <stop offset="100%" stop-color="#4e0f17"/>
+            </linearGradient>
+          </defs>
+          <path d="M24 22 L48 22 L54 98 L20 98 Z" fill="url(#gSleeve)" stroke="#3b0910" stroke-width="1.3" stroke-linejoin="round"/>
+          <rect x="24" y="22" width="24" height="8" rx="1" fill="#f8fafc" opacity="0.85"/>
+          <rect x="20" y="90" width="34" height="8" rx="1" fill="#521019"/>
+          <path d="M66 22 L90 22 L96 98 L62 98 Z" fill="url(#gSleeve)" stroke="#3b0910" stroke-width="1.3" stroke-linejoin="round"/>
+          <rect x="66" y="22" width="24" height="8" rx="1" fill="#f8fafc" opacity="0.85"/>
+          <rect x="62" y="90" width="34" height="8" rx="1" fill="#521019"/>
+        </svg>`,
+
+        brownshoes: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gBrownShoe" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#7c4a32"/>
+              <stop offset="55%" stop-color="#5c3320"/>
+              <stop offset="100%" stop-color="#3b1e12"/>
+            </linearGradient>
+          </defs>
+          <path d="M16 74 L24 44 C26 39 36 39 42 48 L56 58 C74 62 96 64 104 74 C107 79 104 86 96 86 L22 86 C16 86 14 80 16 74 Z" fill="url(#gBrownShoe)" stroke="#2b140b" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M15 81 L104 81 L102 90 L18 90 Z" fill="#1e293b" stroke="#0f172a" stroke-width="1.2" stroke-linejoin="round"/>
+          <line x1="48" y1="53" x2="58" y2="57" stroke="#2b140b" stroke-width="2" stroke-linecap="round"/>
+          <line x1="54" y1="57" x2="64" y2="61" stroke="#2b140b" stroke-width="2" stroke-linecap="round"/>
+        </svg>`,
+
+        whiteshoes: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
+          <defs>
+            <linearGradient id="gWhiteShoe" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#ffffff"/>
+              <stop offset="65%" stop-color="#f1f5f9"/>
+              <stop offset="100%" stop-color="#cbd5e1"/>
+            </linearGradient>
+          </defs>
+          <path d="M16 74 L24 46 C26 41 36 41 42 50 L56 59 C74 62 96 64 104 74 C107 79 104 86 96 86 L22 86 C16 86 14 80 16 74 Z" fill="url(#gWhiteShoe)" stroke="#94a3b8" stroke-width="1.6" stroke-linejoin="round"/>
+          <path d="M15 81 L104 81 L102 90 L18 90 Z" fill="#e2e8f0" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round"/>
+          <path d="M40 62 L52 72 L64 62" fill="none" stroke="#7A1C28" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="48" y1="54" x2="58" y2="58" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>
+          <line x1="54" y1="58" x2="64" y2="62" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>`
+      };
+      return svgs[iconType] || svgs.shirt;
+    }
+
+    // ---------- Official Habib Public (Boys, Girls, College, Shoes & Socks) Price List ----------
+    const DEFAULT_PRODUCTS = [
+      { id: 'HP-SHIRT', name: 'Shirt (Boys)', subtitle: 'White School Shirt', category: 'Shirts & Pants', icon: 'shirt', stock: 120, price: 1050, imageData: '', sizes: { '20': 1050, '22': 1100, '24': 1150, '26': 1200, '28': 1250, 'S': 1450, 'M': 1500, 'L': 1600, 'XL': 1700, 'XXL': 1800, 'XXXL': 1900 } },
+      { id: 'HP-PANT', name: 'Pant (Without Elastic)', subtitle: 'Maroon Tailored Pant', category: 'Shirts & Pants', icon: 'pant', stock: 85, price: 1700, imageData: '', sizes: { '28': 1700, '30': 1750, '32': 1750, '34': 1800, '36': 1800, '38': 1900, '40': 1950, '42': 2000, '44': 2150 } },
+      { id: 'HP-HALFPANT', name: 'Half Pant (Shorts)', subtitle: 'Maroon School Shorts', category: 'Shirts & Pants', icon: 'halfpant', stock: 90, price: 1000, imageData: '', sizes: { '13': 1000, '14': 1100, '15': 1150, '16': 1300, '17': 1350, '18': 1450, '19': 1500, '20': 1600 } },
+      { id: 'HP-BOYSWEATER', name: 'Boy Sweater (V-Neck)', subtitle: 'Maroon Knitted V-Neck', category: 'Sweaters', icon: 'boysweater', stock: 50, price: 1500, imageData: '', sizes: { '24': 1500, '26': 1600, '28': 1700, '32': 1900, '34': 2000, '36': 2100, '38': 2200, '40': 2300, '42': 2400, '44': 2500 } },
+      { id: 'HP-GIRLSWEATER', name: 'Girl Sweater (Cardigan)', subtitle: 'Maroon Buttoned Cardigan', category: 'Sweaters', icon: 'girlsweater', stock: 48, price: 1500, imageData: '', sizes: { '22': 1500, '24': 1600, '26': 1700, '28': 1800, '30': 1900, '32': 2000, '34': 2100, '36': 2200, '38': 2300 } },
+      { id: 'HP-PT', name: 'PT Uniform (Boys Set)', subtitle: 'Polo Shirt + Track Trouser', category: 'PT Uniform', icon: 'ptuniform', stock: 40, price: 2600, imageData: '', sizes: { 'Fixed Size': 2600 } },
+      { id: 'HP-COAT', name: 'Coat (Blazer)', subtitle: 'Maroon w/ H Crest & Gold Buttons', category: 'Winter / Outerwear', icon: 'coat', stock: 35, price: 2500, imageData: '', sizes: { '18': 2500, '20': 2500, '22': 2500, '24': 2500, '26': 2800, '28': 2800, '30': 3000, '32': 3000, '34': 3000, '36': 3000, '38': 3200, '40': 3200, '42': 3200, '44': 3200 } },
+      { id: 'HP-UPPER', name: 'Upper / Zipper Jacket', subtitle: 'Maroon Track Upper w/ H 1959', category: 'Winter / Outerwear', icon: 'upper', stock: 45, price: 2000, imageData: '', sizes: { '18': 2000, '20': 2200, '22': 2400, '24': 2600, '26': 2800, '28': 3000, '30': 3200, '32': 3400, '34': 3600, '36': 3800, '38': 4000, '40': 4200 } },
+      { id: 'HG-FROCKTIE', name: 'Frock Tie (Girls)', subtitle: 'Habib Girls Price List', category: 'Girls', icon: 'frock', stock: 60, price: 1300, imageData: '', sizes: { '22': 1300, '24': 1350, '26': 1400, '28': 1500, '30': 1550, '32': 1600, '34': 1650 } },
+      { id: 'HG-SHIRTFROCK', name: 'Shirt Frock (Girls)', subtitle: 'Habib Girls Price List', category: 'Girls', icon: 'frock', stock: 60, price: 1400, imageData: '', sizes: { '24': 1400, '26': 1450, '28': 1500, '30': 1550, '32': 1600, '34': 1650 } },
+      { id: 'HG-KAMIZ-HS', name: 'Kamiz H/S Shirt (Girls)', subtitle: 'Half Sleeve Tunic', category: 'Girls', icon: 'kamiz', stock: 60, price: 1600, imageData: '', sizes: { '30': 1600, '32': 1650, '34': 1700, '36': 1750, '38': 1800, '40': 1900, '42': 2000, '44': 2100 } },
+      { id: 'HG-KAMIZ-FS', name: 'Kamiz Full Sleeve (Girls)', subtitle: 'Full Sleeve Tunic', category: 'Girls', icon: 'kamiz', stock: 55, price: 1700, imageData: '', sizes: { '32': 1700, '36': 1750, '38': 1800, '40': 1850, '42': 2050, '44': 2200 } },
+      { id: 'HG-PT-NURSERY', name: 'PT Uniform (Girls Nurs-5th)', subtitle: 'Nursery to 5th Class', category: 'PT Uniform', icon: 'ptuniform', stock: 45, price: 1900, imageData: '', sizes: { '16': 1900, '18': 2100, '20': 2200, '22': 2300, '24': 2400, '26': 2500, '28': 2600, '30': 2700 } },
+      { id: 'HGC-SHIRT', name: 'Habib College Shirt Girls', subtitle: 'Full Sleeves Chalk', category: 'Girls College', icon: 'collegeshirt', stock: 50, price: 1900, imageData: '', sizes: { 'S': 1900, 'M': 2000, 'L': 2100, 'XL': 2200 } },
+      { id: 'HGC-SHALWAR', name: 'Habib College Shalwar Girls', subtitle: 'White Cotton Shalwar', category: 'Girls College', icon: 'shalwar', stock: 55, price: 1100, imageData: '', sizes: { 'S': 1100, 'M': 1200, 'L': 1300, 'XL': 1400 } },
+      { id: 'HGC-CHADDAR', name: 'Habib College Chaddar Girls', subtitle: 'Maroon Dupatta / Chaddar', category: 'Girls College', icon: 'chaddar', stock: 60, price: 700, imageData: '', sizes: { 'Free Size': 700 } },
+      { id: 'HP-SHOE-BROWN', name: 'Brown Shoes (Uniform)', subtitle: 'Sizes 3 to 11', category: 'Shoes', icon: 'brownshoes', stock: 90, price: 1800, imageData: '', sizeOrder: ['3', '4', '5', '6', '7', '8', '9', '10', '11'], sizes: { '3': 1800, '4': 1800, '5': 1800, '6': 2000, '7': 2000, '8': 2200, '9': 2200, '10': 2200, '11': 2300 }, sizeStock: { '3': 10, '4': 10, '5': 10, '6': 10, '7': 10, '8': 10, '9': 10, '10': 10, '11': 10 } },
+      { id: 'HP-SHOE-TRACK', name: 'Track Shoes (White)', subtitle: 'Standard Quality • 11, 12, 13, 1 to 5', category: 'Shoes', icon: 'whiteshoes', stock: 80, price: 1500, imageData: '', sizeOrder: ['11', '12', '13', '1', '2', '3', '4', '5'], sizes: { '11': 1500, '12': 1500, '13': 1500, '1': 1500, '2': 1500, '3': 1800, '4': 1800, '5': 1800 }, sizeStock: { '11': 10, '12': 10, '13': 10, '1': 10, '2': 10, '3': 10, '4': 10, '5': 10 } },
+      { id: 'HP-SHOE-GOODCHOICE', name: 'Good Choice Shoes (White)', subtitle: 'Good Quality • Sizes 28 to 38', category: 'Shoes', icon: 'whiteshoes', stock: 55, price: 2400, imageData: '', sizes: { '28': 2400, '29': 2400, '30': 2400, '31': 2400, '32': 2400, '33': 2400, '34': 2400, '35': 2400, '36': 2400, '37': 2400, '38': 2400 } },
+      { id: 'HP-KNOTTIE', name: 'Knot Tie', subtitle: 'Maroon Woven Tie', category: 'Accessories', icon: 'knottie', stock: 150, price: 300, imageData: '', sizes: { 'Free Size': 300 } },
+      { id: 'HP-ELASTICTIE', name: 'Elastic Tie', subtitle: 'Maroon Loop Tie', category: 'Accessories', icon: 'elastictie', stock: 150, price: 200, imageData: '', sizes: { 'Free Size': 200 } },
+      { id: 'HP-CAP', name: 'School Cap', subtitle: 'Maroon Cap w/ H Emblem', category: 'Accessories', icon: 'cap', stock: 100, price: 350, imageData: '', sizes: { 'Free Size': 350 } },
+      { id: 'HP-BELT', name: 'School Belt', subtitle: 'Maroon w/ H Metal Buckle', category: 'Accessories', icon: 'belt', stock: 110, price: 350, imageData: '', sizes: { 'Free Size': 350 } },
+      { id: 'HP-WHITESOCKS', name: 'White Socks', subtitle: 'Sizes: 5-6, 6-7, 7-8', category: 'Accessories', icon: 'whitesocks', stock: 200, price: 150, imageData: '', sizes: { '5-6': 150, '6-7': 150, '7-8': 150 } },
+      { id: 'HP-BROWNSOCKS', name: 'Brown Socks', subtitle: 'Sizes: 7-8, 8-9, 10-11', category: 'Accessories', icon: 'brownsocks', stock: 180, price: 250, imageData: '', sizes: { '7-8': 250, '8-9': 250, '10-11': 250 } },
+      { id: 'HP-LYCRASOCKS', name: 'Lycra Socks', subtitle: 'Plain White Smooth', category: 'Accessories', icon: 'lycrasocks', stock: 180, price: 250, imageData: '', sizes: { 'Free Size': 250 } },
+      { id: 'HP-HANDSLEEVES', name: 'Hand Sleeves', subtitle: 'Winter Arm Warmers (Pair)', category: 'Accessories', icon: 'handsleeves', stock: 120, price: 150, imageData: '', sizes: { 'Small': 150, 'Medium': 200, 'Large': 250 } }
+    ];
+
+    const CATEGORIES = ['All', 'Shirts & Pants', 'Girls', 'Girls College', 'Sweaters', 'Winter / Outerwear', 'PT Uniform', 'Shoes', 'Accessories'];
+
+    let products = [];
+    let invoices = [];
+    let udharLedger = [];
+    let udharPayments = [];
+    let cart = [];
+    let activeCategory = 'All';
+    let paymentMode = 'Cash';
+    let activeReportRange = 'today';
+    let modalProduct = null;
+    let modalSelectedSize = null;
+    let modalSelectedPrice = 0;
+    let indexedCustomersCache = null;
+
+    function invalidateCustomerCache() { indexedCustomersCache = null; }
+
+    function getIndexedCustomers() {
+      if (indexedCustomersCache) return indexedCustomersCache;
+      const map = new Map();
+      [...invoices, ...udharLedger].forEach(entry => {
+        const name = (entry.customerName || entry.name || '').trim();
+        const phone = (entry.customerPhone || entry.phone || '').trim();
+        if (!name || name === 'Walk-in Customer') return;
+        const key = name.toLowerCase();
+        if (!map.has(key)) map.set(key, { name, phone: phone === '-' ? '' : phone, isPast: true });
+        else if (!map.get(key).phone && phone && phone !== '-') map.get(key).phone = phone;
+      });
+      COMMON_NAMES.forEach(n => {
+        const key = n.toLowerCase();
+        if (!map.has(key)) map.set(key, { name: n, phone: '', isPast: false });
+      });
+      indexedCustomersCache = Array.from(map.values());
+      return indexedCustomersCache;
+    }
+
+    function ensureSizeStock(p) {
+      if (!p.sizes) return;
+      if (!p.sizeOrder || !Array.isArray(p.sizeOrder)) p.sizeOrder = Object.keys(p.sizes);
+      if (!p.sizeStock || typeof p.sizeStock !== 'object') {
+        const keys = p.sizeOrder;
+        const per = Math.max(0, Math.floor((Number(p.stock) || 0) / Math.max(1, keys.length)));
+        p.sizeStock = {};
+        keys.forEach((k, idx) => {
+          p.sizeStock[k] = idx === 0 ? Math.max(0, (Number(p.stock) || 0) - per * (keys.length - 1)) : per;
+        });
+      }
+    }
+
+    function getOrderedSizeEntries(p) {
+      if (!p || !p.sizes) return [['Fixed Size', p ? p.price : 0]];
+      const order = Array.isArray(p.sizeOrder) && p.sizeOrder.length > 0 ? p.sizeOrder : Object.keys(p.sizes);
+      return order.filter(k => k in p.sizes).map(k => [k, Number(p.sizes[k])]);
+    }
+
+    function loadData() {
+      try {
+        products = JSON.parse(localStorage.getItem(LS_PRODUCTS));
+        if (!Array.isArray(products) || products.length === 0) {
+          products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+          saveProducts();
+        }
+        products.forEach(ensureSizeStock);
+        invoices = JSON.parse(localStorage.getItem(LS_INVOICES)) || [];
+        udharLedger = JSON.parse(localStorage.getItem(LS_UDHAR)) || [];
+        udharPayments = JSON.parse(localStorage.getItem(LS_UDHAR_PAYMENTS)) || [];
+      } catch (e) {
+        products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+        invoices = [];
+        udharLedger = [];
+        udharPayments = [];
+      }
+    }
+    function saveProducts() { localStorage.setItem(LS_PRODUCTS, JSON.stringify(products)); }
+    function saveInvoices() { localStorage.setItem(LS_INVOICES, JSON.stringify(invoices)); }
+    function saveUdhar()    { localStorage.setItem(LS_UDHAR, JSON.stringify(udharLedger)); }
+    function saveUdharPayments() { localStorage.setItem(LS_UDHAR_PAYMENTS, JSON.stringify(udharPayments)); }
+    function formatRs(n) { return 'Rs. ' + Number(n || 0).toLocaleString('en-PK'); }
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const colors = type === 'error' ? 'bg-rose-600 text-white' : type === 'info' ? 'bg-slate-800 text-white' : 'bg-emerald-600 text-white';
+      const el = document.createElement('div');
+      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold pointer-events-auto transition`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('liveDate').textContent = now.toLocaleDateString('en-PK', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+      document.getElementById('liveTime').textContent = now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function switchTab(tab) {
+      ['pos', 'inventory', 'invoices', 'udhar', 'reports', 'backup'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tab) {
+          btn.className = 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-[#0b0f14] shadow-sm transition flex items-center gap-1.5 whitespace-nowrap';
+        } else {
+          btn.className = 'tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center gap-1.5 whitespace-nowrap';
+        }
+      });
+      if (tab === 'pos') renderPOSGrid();
+      if (tab === 'inventory') renderInventoryTable();
+      if (tab === 'invoices') renderInvoicesTable();
+      if (tab === 'udhar') renderUdharTable();
+      if (tab === 'reports') renderReports();
+      if (tab === 'backup') updateSyncUI();
+    }
+
+    function getProductVisualHTML(p, sizeClass = 'w-24 h-24') {
+      if (p.imageData && p.imageData.trim() !== '') {
+        return `<img src="${p.imageData}" alt="${p.name}" class="${sizeClass} object-contain rounded-lg" />`;
+      }
+      return `<div class="${sizeClass}">${getUniformSVG(p.icon)}</div>`;
+    }
+
+    function getPriceDisplay(p) {
+      if (p.sizes) {
+        const vals = Object.values(p.sizes).map(Number);
+        if (vals.length === 1) return formatRs(vals[0]);
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+        return min === max ? formatRs(min) : `From ${formatRs(min)}`;
+      }
+      return formatRs(p.price);
+    }
+
+    function renderCategoryPills() {
+      const container = document.getElementById('categoryPills');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const active = cat === activeCategory;
+        return `<button onclick="selectCategory('${cat}')" class="px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition ${active ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${cat}</button>`;
+      }).join('');
+    }
+
+    function selectCategory(cat) {
+      activeCategory = cat;
+      renderCategoryPills();
+      renderPOSGrid();
+    }
+
+    function renderPOSGrid() {
+      const q = (document.getElementById('posSearch').value || '').toLowerCase().trim();
+      const grid = document.getElementById('posProductGrid');
+      const filtered = products.filter(p => {
+        const matchCat = activeCategory === 'All' || p.category === activeCategory;
+        const matchQ = !q || p.name.toLowerCase().includes(q) || (p.subtitle || '').toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-10 text-center border border-slate-200 text-slate-400 text-sm font-semibold">No uniform items found.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const outOfStock = p.stock <= 0;
+        const isLow = !outOfStock && p.stock <= Number(alertConfig.lowStockThreshold || 10);
+        const stockBadge = outOfStock
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Out</span>`
+          : isLow
+            ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Low: ${p.stock}</span>`
+            : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">${p.stock} qty</span>`;
+
+        return `
+          <button
+            type="button"
+            onclick="openSelectModal('${p.id}')"
+            class="group bg-white rounded-2xl p-3 border border-slate-200 hover:border-brand-500 hover:shadow-md transition text-left flex flex-col justify-between active:scale-[0.98] ${outOfStock ? 'opacity-60' : ''}"
+          >
+            <div class="w-full h-32 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center p-2 mb-2.5 group-hover:bg-brand-50/40 transition relative overflow-hidden">
+              ${getProductVisualHTML(p, 'w-24 h-24')}
+              <span class="absolute top-1.5 right-1.5">${stockBadge}</span>
+            </div>
+            <div>
+              <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 leading-tight">${p.name}</h3>
+              <p class="text-[11px] text-slate-500 font-medium truncate mt-0.5">${p.subtitle || p.category}</p>
+              <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
+                <span class="text-sm font-black text-brand-600">${getPriceDisplay(p)}</span>
+                <span class="text-[10px] font-bold text-slate-400 uppercase">${p.sizes ? Object.keys(p.sizes).length + ' sizes' : 'Fixed'}</span>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function openSelectModal(productId) {
+      const p = products.find(x => x.id === productId);
+      if (!p) return;
+      ensureSizeStock(p);
+      modalProduct = p;
+
+      const sizeEntries = getOrderedSizeEntries(p);
+      modalSelectedSize = sizeEntries[0][0];
+      modalSelectedPrice = Number(sizeEntries[0][1]);
+
+      const szQty = p.sizeStock ? Number(p.sizeStock[modalSelectedSize] ?? p.stock) : p.stock;
+      document.getElementById('modalItemImage').innerHTML = getProductVisualHTML(p, 'w-32 h-32');
+      document.getElementById('modalItemCategory').textContent = p.category;
+      document.getElementById('modalItemName').textContent = p.name;
+      document.getElementById('modalItemPrice').textContent = formatRs(modalSelectedPrice);
+      document.getElementById('modalItemStock').textContent = szQty > 0 ? `Size ${modalSelectedSize} Stock: ${szQty} pcs (Total: ${p.stock})` : `Size ${modalSelectedSize}: Out of Stock`;
+      document.getElementById('modalItemStock').className = szQty > 0 ? 'text-xs font-semibold text-emerald-600 mt-0.5' : 'text-xs font-semibold text-rose-600 mt-0.5';
+
+      document.getElementById('modalQtyInput').value = 1;
+      renderModalSizes(sizeEntries);
+      updateModalLineTotal();
+      document.getElementById('selectItemModal').classList.remove('hidden');
+    }
+
+    function closeSelectModal() {
+      document.getElementById('selectItemModal').classList.add('hidden');
+      modalProduct = null;
+    }
+
+    function renderModalSizes(sizeEntries) {
+      const grid = document.getElementById('modalSizeGrid');
+      grid.innerHTML = sizeEntries.map(([sz, pr]) => {
+        const active = sz === modalSelectedSize;
+        const szQty = modalProduct && modalProduct.sizeStock ? Number(modalProduct.sizeStock[sz] ?? 0) : null;
+        return `
+          <button type="button" onclick="pickModalSize('${sz}', ${Number(pr)})" class="p-2 rounded-xl border text-center transition ${active ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white text-slate-800 border-slate-300 hover:border-brand-400'}">
+            <div class="text-xs font-extrabold">${sz}</div>
+            <div class="text-[10px] font-semibold ${active ? 'text-brand-100' : 'text-slate-500'}">Rs ${Number(pr).toLocaleString()}</div>
+            ${szQty !== null ? `<div class="text-[9px] font-bold ${active ? 'text-white/90' : (szQty <= 0 ? 'text-rose-500' : 'text-emerald-600')}">${szQty} qty</div>` : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function pickModalSize(sz, pr) {
+      modalSelectedSize = sz;
+      modalSelectedPrice = Number(pr);
+      document.getElementById('modalItemPrice').textContent = formatRs(modalSelectedPrice);
+      if (modalProduct && modalProduct.sizeStock) {
+        const szQty = Number(modalProduct.sizeStock[sz] ?? 0);
+        document.getElementById('modalItemStock').textContent = szQty > 0 ? `Size ${sz} Stock: ${szQty} pcs (Total: ${modalProduct.stock})` : `Size ${sz}: Out of Stock`;
+        document.getElementById('modalItemStock').className = szQty > 0 ? 'text-xs font-semibold text-emerald-600 mt-0.5' : 'text-xs font-semibold text-rose-600 mt-0.5';
+      }
+      const sizeEntries = getOrderedSizeEntries(modalProduct);
+      renderModalSizes(sizeEntries);
+      updateModalLineTotal();
+    }
+
+    function adjustModalQty(delta) {
+      const input = document.getElementById('modalQtyInput');
+      let val = parseInt(input.value || '1', 10) + delta;
+      if (val < 1) val = 1;
+      if (modalProduct && val > modalProduct.stock && modalProduct.stock > 0) val = modalProduct.stock;
+      input.value = val;
+      updateModalLineTotal();
+    }
+
+    document.getElementById('modalQtyInput').addEventListener('input', updateModalLineTotal);
+
+    function updateModalLineTotal() {
+      if (!modalProduct) return;
+      const qty = Math.max(1, parseInt(document.getElementById('modalQtyInput').value || '1', 10));
+      document.getElementById('modalLineTotal').textContent = formatRs(qty * modalSelectedPrice);
+    }
+
+    function addSelectedItemToCart() {
+      if (!modalProduct) return;
+      const qty = Math.max(1, parseInt(document.getElementById('modalQtyInput').value || '1', 10));
+      if (modalProduct.stock <= 0) {
+        showToast('This item is out of stock!', 'error');
+        return;
+      }
+      const existing = cart.find(c => c.id === modalProduct.id && c.size === modalSelectedSize);
+      if (existing) existing.qty += qty;
+      else cart.push({ id: modalProduct.id, name: modalProduct.name, size: modalSelectedSize, price: modalSelectedPrice, qty });
+
+      const addedName = modalProduct.name;
+      closeSelectModal();
+      renderCart();
+      showToast(`Added ${addedName} (${modalSelectedSize}) x${qty}`);
+    }
+
+    function renderCart() {
+      const container = document.getElementById('cartItemsContainer');
+      const countBadge = document.getElementById('cartItemCount');
+      countBadge.textContent = cart.reduce((sum, i) => sum + i.qty, 0);
+
+      if (cart.length === 0) {
+        container.innerHTML = `<div class="flex flex-col items-center justify-center py-10 text-slate-400">
+          <svg class="w-10 h-10 mb-2 opacity-50" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          <p class="text-xs font-semibold">Click any uniform item to add</p>
+        </div>`;
+      } else {
+        container.innerHTML = cart.map((item, idx) => `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-bold text-slate-900 truncate">${item.name}</div>
+              <div class="text-[11px] text-slate-500">Size: <span class="font-bold text-slate-700">${item.size}</span> &bull; ${formatRs(item.price)}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="updateCartQty(${idx}, -1)" class="w-6 h-6 rounded-lg bg-white border border-slate-300 text-xs font-bold hover:bg-slate-100">-</button>
+              <span class="w-6 text-center text-xs font-extrabold">${item.qty}</span>
+              <button onclick="updateCartQty(${idx}, 1)" class="w-6 h-6 rounded-lg bg-white border border-slate-300 text-xs font-bold hover:bg-slate-100">+</button>
+            </div>
+            <div class="text-right shrink-0 w-20">
+              <div class="text-xs font-extrabold text-brand-700">${formatRs(item.qty * item.price)}</div>
+              <button onclick="removeCartItem(${idx})" class="text-[10px] text-rose-500 hover:underline font-semibold">Remove</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      recalcTotals();
+    }
+
+    function updateCartQty(idx, delta) {
+      cart[idx].qty += delta;
+      if (cart[idx].qty <= 0) cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function removeCartItem(idx) {
+      cart.splice(idx, 1);
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = [];
+      document.getElementById('cartDiscount').value = 0;
+      document.getElementById('amountPaid').value = '';
+      document.getElementById('custName').value = '';
+      document.getElementById('custPhone').value = '';
+      hideCustomerSuggestions();
+      renderCart();
+    }
+
+    const COMMON_NAMES = [
+      'Arham', 'Ali', 'Ahmed', 'Ahsan', 'Amir', 'Anas', 'Adeel', 'Adnan', 'Asad', 'Ayesha', 'Amina', 'Alina', 'Areeba',
+      'Bilal', 'Babar', 'Basit', 'Burhan', 'Bushra', 'Bisma', 'Danish', 'Dawood', 'Danyal', 'Ehsan', 'Fahad', 'Faisal',
+      'Farhan', 'Faizan', 'Hamza', 'Hassan', 'Hussain', 'Ibrahim', 'Imran', 'Kamran', 'Kashif', 'Khalid', 'Muhammad',
+      'Bilal', 'Moiz', 'Mustafa', 'Noman', 'Omar', 'Osama', 'Raza', 'Rizwan', 'Saad', 'Salman', 'Shahzaib', 'Talha',
+      'Umar', 'Usman', 'Waqas', 'Yasir', 'Zain', 'Zeeshan', 'Zubair', 'Ziaullah'
+    ];
+
+    function showCustomerSuggestions(query) {
+      const box = document.getElementById('custSuggestionsBox');
+      if (!box) return;
+      const q = (query || '').trim().toLowerCase();
+      const all = getIndexedCustomers();
+      const matches = q ? all.filter(item => item.name.toLowerCase().startsWith(q)) : all.filter(item => item.isPast).slice(0, 10);
+      const finalMatches = (q && matches.length === 0) ? all.filter(item => item.name.toLowerCase().includes(q)) : matches;
+      const list = finalMatches.slice(0, 12);
+      box.innerHTML = list.map(item => `
+        <button type="button" onmousedown="selectCustomerSuggestion('${item.name.replace(/'/g, "\\'")}', '${(item.phone || '').replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-2 hover:bg-brand-50 transition flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-800">${item.name}</span>
+          ${item.phone ? `<span class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">${item.phone}</span>` : (item.isPast ? `<span class="text-[10px] text-slate-400">Saved</span>` : '')}
+        </button>
+      `).join('');
+      box.classList.remove('hidden');
+    }
+
+    function selectCustomerSuggestion(name, phone) {
+      document.getElementById('custName').value = name;
+      if (phone) document.getElementById('custPhone').value = phone;
+      hideCustomerSuggestions();
+    }
+
+    function hideCustomerSuggestions() {
+      const box = document.getElementById('custSuggestionsBox');
+      if (box) box.classList.add('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      const input = document.getElementById('custName');
+      const box = document.getElementById('custSuggestionsBox');
+      if (input && box && e.target !== input && !box.contains(e.target)) hideCustomerSuggestions();
+    });
+
+    function setPaymentMode(mode) {
+      paymentMode = mode;
+      ['Cash', 'EasyPaisa', 'JazzCash', 'Bank Transfer', 'Udhaar'].forEach(m => {
+        const btn = document.getElementById(`pm-${m}`);
+        if (!btn) return;
+        btn.className = m === mode
+          ? 'pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border border-brand-600 bg-brand-600 text-white shadow-sm transition'
+          : 'pm-btn py-2 px-1 rounded-xl text-[10px] sm:text-[11px] font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition';
+      });
+      if (mode === 'Udhaar') document.getElementById('amountPaid').value = '0';
+      recalcTotals();
+    }
+
+    function recalcTotals() {
+      const subtotal = cart.reduce((s, i) => s + (i.price * i.qty), 0);
+      const discount = Math.max(0, Number(document.getElementById('cartDiscount').value || 0));
+      const grandTotal = Math.max(0, subtotal - discount);
+
+      document.getElementById('cartSubtotal').textContent = formatRs(subtotal);
+      document.getElementById('cartGrandTotal').textContent = formatRs(grandTotal);
+
+      const paidInput = document.getElementById('amountPaid').value;
+      const paid = paidInput === '' ? (paymentMode === 'Udhaar' ? 0 : grandTotal) : Math.max(0, Number(paidInput));
+      const diff = paid - grandTotal;
+
+      const box = document.getElementById('balanceBox');
+      const label = document.getElementById('balanceLabel');
+      const val = document.getElementById('balanceValue');
+
+      if (diff < 0) {
+        box.className = 'px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-right';
+        label.className = 'text-[10px] font-bold uppercase text-rose-600';
+        label.textContent = 'Udhar Balance';
+        val.className = 'text-sm font-extrabold text-rose-700';
+        val.textContent = formatRs(Math.abs(diff));
+      } else if (diff > 0) {
+        box.className = 'px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-right';
+        label.className = 'text-[10px] font-bold uppercase text-emerald-600';
+        label.textContent = 'Change Due';
+        val.className = 'text-sm font-extrabold text-emerald-700';
+        val.textContent = formatRs(diff);
+      } else {
+        box.className = 'px-3 py-2 rounded-xl border border-slate-200 bg-white text-right';
+        label.className = 'text-[10px] font-bold uppercase text-slate-500';
+        label.textContent = 'Balance';
+        val.className = 'text-sm font-extrabold text-slate-800';
+        val.textContent = 'Rs. 0';
+      }
+    }
+
+    function saveAndPrintInvoice() {
+      if (cart.length === 0) {
+        showToast('Add at least one item to the invoice!', 'error');
+        return;
+      }
+
+      const subtotal = cart.reduce((s, i) => s + (i.price * i.qty), 0);
+      const discount = Math.max(0, Number(document.getElementById('cartDiscount').value || 0));
+      const total = Math.max(0, subtotal - discount);
+
+      const paidInput = document.getElementById('amountPaid').value;
+      const paid = paidInput === '' ? (paymentMode === 'Udhaar' ? 0 : total) : Math.max(0, Number(paidInput));
+      const balance = paid < total ? (total - paid) : 0;
+      const change = paid > total ? (paid - total) : 0;
+
+      const custName = document.getElementById('custName').value.trim() || 'Walk-in Customer';
+      const custPhone = document.getElementById('custPhone').value.trim() || '-';
+
+      if (balance > 0 && custName === 'Walk-in Customer') {
+        showToast('Please enter Customer Name for Udhar balance!', 'error');
+        document.getElementById('custName').focus();
+        return;
+      }
+
+      const invoiceId = 'HP-' + String(1001 + invoices.length);
+      const now = new Date();
+      const invoice = {
+        id: invoiceId,
+        timestamp: now.getTime(),
+        dateStr: now.toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' }),
+        timeStr: now.toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' }),
+        customerName: custName,
+        customerPhone: custPhone,
+        items: JSON.parse(JSON.stringify(cart)),
+        subtotal,
+        discount,
+        total,
+        paid,
+        balance,
+        change,
+        paymentMode
+      };
+
+      const touchedProducts = [];
+      cart.forEach(ci => {
+        const prod = products.find(p => p.id === ci.id);
+        if (prod) {
+          ensureSizeStock(prod);
+          if (prod.sizeStock && ci.size in prod.sizeStock) {
+            prod.sizeStock[ci.size] = Math.max(0, Number(prod.sizeStock[ci.size] || 0) - ci.qty);
+            prod.stock = Object.values(prod.sizeStock).reduce((sum, v) => sum + Number(v || 0), 0);
+          } else {
+            prod.stock = Math.max(0, prod.stock - ci.qty);
+          }
+          touchedProducts.push(prod);
+        }
+      });
+      saveProducts();
+
+      invoices.unshift(invoice);
+      saveInvoices();
+      invalidateCustomerCache();
+
+      // Queue for offline-first Supabase sync
+      enqueueSync('invoices', {
+        id: invoice.id,
+        customer_name: invoice.customerName,
+        customer_phone: invoice.customerPhone,
+        payment_mode: invoice.paymentMode,
+        total: invoice.total,
+        balance: invoice.balance,
+        data: invoice
+      });
+
+      touchedProducts.forEach(prod => {
+        enqueueSync('products', {
+          id: prod.id,
+          name: prod.name,
+          category: prod.category,
+          price: prod.price,
+          stock: prod.stock,
+          data: prod
+        });
+      });
+
+      if (balance > 0) {
+        let udharRow;
+        const existing = udharLedger.find(u => u.name.toLowerCase() === custName.toLowerCase() && (u.phone === custPhone || custPhone === '-'));
+        if (existing) {
+          existing.totalCredit += balance;
+          existing.balance += balance;
+          existing.lastUpdated = invoice.dateStr;
+          if (custPhone !== '-') existing.phone = custPhone;
+          udharRow = existing;
+        } else {
+          udharRow = {
+            id: 'UD-' + Date.now(),
+            name: custName,
+            phone: custPhone,
+            totalCredit: balance,
+            totalPaid: 0,
+            balance,
+            lastUpdated: invoice.dateStr
+          };
+          udharLedger.unshift(udharRow);
+        }
+        saveUdhar();
+        enqueueSync('udhar_ledger', {
+          id: udharRow.id,
+          name: udharRow.name,
+          phone: udharRow.phone,
+          balance: udharRow.balance,
+          data: udharRow
+        });
+      }
+
+      checkLowStockAlerts(false);
+      updateUdharBadge();
+      renderPOSGrid();
+      clearCart();
+      showReceiptPreview(invoice);
+      showToast(`Invoice ${invoiceId} saved (${navigator.onLine ? 'syncing' : 'offline queue'})!`);
+    }
+
+    function showReceiptPreview(inv) {
+      const itemsRows = inv.items.map(i => `
+        <tr class="border-b border-dotted border-black/30">
+          <td class="py-0.5 pr-1">
+            <div class="font-bold">${i.name}</div>
+            <div class="text-[10px]">Size: ${i.size}</div>
+          </td>
+          <td class="py-0.5 text-center">${i.qty}</td>
+          <td class="py-0.5 text-right">${i.price}</td>
+          <td class="py-0.5 text-right font-bold">${(i.qty * i.price).toLocaleString()}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('receiptPrintArea').innerHTML = `
+        <div class="text-center border-b border-dashed border-black pb-2 mb-2">
+          <div class="text-sm font-black tracking-wide">ZIA AND SONS</div>
+          <div class="text-[11px] font-bold">HABIB PUBLIC</div>
+          <div class="text-[10px]">School, College Uniform &amp; Shoes</div>
+        </div>
+        <div class="text-[10px] space-y-0.5 border-b border-dashed border-black pb-2 mb-2">
+          <div class="flex justify-between"><span>Invoice #:</span><span class="font-bold">${inv.id}</span></div>
+          <div class="flex justify-between"><span>Date/Time:</span><span>${inv.dateStr} ${inv.timeStr}</span></div>
+          <div class="flex justify-between"><span>Customer:</span><span class="font-bold">${inv.customerName}</span></div>
+          ${inv.customerPhone !== '-' ? `<div class="flex justify-between"><span>Phone:</span><span>${inv.customerPhone}</span></div>` : ''}
+          <div class="flex justify-between"><span>Payment:</span><span>${inv.paymentMode}</span></div>
+        </div>
+        <table class="w-full text-[10px] border-b border-dashed border-black pb-2 mb-2">
+          <thead>
+            <tr class="border-b border-black font-bold">
+              <th class="text-left pb-1">Item</th>
+              <th class="text-center pb-1">Qty</th>
+              <th class="text-right pb-1">Rate</th>
+              <th class="text-right pb-1">Total</th>
+            </tr>
+          </thead>
+          <tbody>${itemsRows}</tbody>
+        </table>
+        <div class="space-y-0.5 text-[11px] border-b border-dashed border-black pb-2 mb-2">
+          <div class="flex justify-between"><span>Subtotal:</span><span>Rs. ${inv.subtotal.toLocaleString()}</span></div>
+          ${inv.discount > 0 ? `<div class="flex justify-between"><span>Discount:</span><span>- Rs. ${inv.discount.toLocaleString()}</span></div>` : ''}
+          <div class="flex justify-between text-[12px] font-black pt-1 border-t border-black">
+            <span>TOTAL:</span><span>Rs. ${inv.total.toLocaleString()}</span>
+          </div>
+          <div class="flex justify-between"><span>Paid:</span><span>Rs. ${inv.paid.toLocaleString()}</span></div>
+          ${inv.balance > 0 ? `<div class="flex justify-between font-bold"><span>UDHAR BALANCE:</span><span>Rs. ${inv.balance.toLocaleString()}</span></div>` : ''}
+          ${inv.change > 0 ? `<div class="flex justify-between"><span>Change:</span><span>Rs. ${inv.change.toLocaleString()}</span></div>` : ''}
+        </div>
+        <div class="text-[10px] text-center space-y-1 border-b border-dashed border-black pb-2 mb-2">
+          <div class="font-bold">BANK ACCOUNT:</div>
+          <div>PK-88 MUCB 4009 143341001912</div>
+          <div class="font-bold">ZIA &amp; SONS</div>
+          <div class="pt-1 font-bold">ZIAULLAH KHAN</div>
+          <div>0332-3433828 | 0321-2701875</div>
+        </div>
+        <div class="text-center text-[11px] font-black tracking-wide">
+          NO RETURN, FIX RATE
+        </div>
+      `;
+      document.getElementById('receiptModal').classList.remove('hidden');
+    }
+
+    function closeReceiptModal() {
+      document.getElementById('receiptModal').classList.add('hidden');
+    }
+
+    function renderInventoryTable() {
+      const tbody = document.getElementById('inventoryTableBody');
+      const threshold = Number(alertConfig.lowStockThreshold || 10);
+      tbody.innerHTML = products.map(p => {
+        const status = p.stock <= 0
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Out</span>`
+          : p.stock <= threshold
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700">Low</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">In Stock</span>`;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center p-1 shrink-0">${getProductVisualHTML(p, 'w-9 h-9')}</div>
+                <div>
+                  <div class="font-bold text-slate-900">${p.name}</div>
+                  <div class="text-[11px] text-slate-500">${p.subtitle || ''} ${p.imageData ? '&bull; <span class="text-emerald-600 font-semibold">Custom Photo</span>' : ''}</div>
+                </div>
+              </div>
+            </td>
+            <td class="px-4 py-3 text-slate-600 font-medium">${p.category}</td>
+            <td class="px-4 py-3 font-extrabold text-brand-700">${getPriceDisplay(p)}</td>
+            <td class="px-4 py-3 font-bold text-slate-800">${p.stock}</td>
+            <td class="px-4 py-3">${status}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              <button onclick="openProductModal('${p.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 mr-1">Edit / Photo</button>
+              <button onclick="deleteProduct('${p.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openProductModal(id = null) {
+      document.getElementById('prodPhotoInput').value = '';
+      const wrapper = document.getElementById('prodSizeStockWrapper');
+      const listEl = document.getElementById('prodSizeStockList');
+
+      if (id) {
+        const p = products.find(x => x.id === id);
+        if (!p) return;
+        ensureSizeStock(p);
+        document.getElementById('productFormTitle').textContent = 'Edit Item, Sizes & Photo';
+        document.getElementById('prodId').value = p.id;
+        document.getElementById('prodName').value = p.name;
+        document.getElementById('prodCategory').value = p.category;
+        document.getElementById('prodPrice').value = p.price;
+        document.getElementById('prodStock').value = p.stock;
+        document.getElementById('prodUploadedBase64').value = p.imageData || '';
+        document.getElementById('prodPhotoPreview').innerHTML = getProductVisualHTML(p, 'w-14 h-14');
+
+        const sizeEntries = getOrderedSizeEntries(p);
+        wrapper.classList.remove('hidden');
+        listEl.innerHTML = sizeEntries.map(([sz, pr]) => {
+          const qty = Number(p.sizeStock && p.sizeStock[sz] !== undefined ? p.sizeStock[sz] : 0);
+          return `
+            <div class="grid grid-cols-12 gap-2 items-center bg-white border border-slate-200 rounded-lg px-2.5 py-1.5" data-size-row="${sz}">
+              <span class="col-span-3 text-xs font-extrabold text-slate-800">${sz}</span>
+              <div class="col-span-5 flex items-center gap-1">
+                <span class="text-[10px] font-bold text-slate-400">Rs</span>
+                <input type="number" min="0" value="${pr}" data-size-price="${sz}" class="w-full px-2 py-1 rounded border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-brand-500" />
+              </div>
+              <div class="col-span-4 flex items-center gap-1">
+                <span class="text-[10px] font-bold text-slate-400">Qty</span>
+                <input type="number" min="0" value="${qty}" data-size-qty="${sz}" oninput="recalcModalTotalStock()" class="w-full px-2 py-1 rounded border border-slate-300 text-xs font-bold text-emerald-700 focus:outline-none focus:ring-1 focus:ring-brand-500" />
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        document.getElementById('productFormTitle').textContent = 'Add New Uniform Item';
+        document.getElementById('prodId').value = '';
+        document.getElementById('prodName').value = '';
+        document.getElementById('prodCategory').value = 'Accessories';
+        document.getElementById('prodPrice').value = '';
+        document.getElementById('prodStock').value = '50';
+        document.getElementById('prodUploadedBase64').value = '';
+        document.getElementById('prodPhotoPreview').innerHTML = `<div class="w-12 h-12">${getUniformSVG('shirt')}</div>`;
+        wrapper.classList.add('hidden');
+        listEl.innerHTML = '';
+      }
+      document.getElementById('productFormModal').classList.remove('hidden');
+    }
+
+    function recalcModalTotalStock() {
+      const inputs = document.querySelectorAll('#prodSizeStockList [data-size-qty]');
+      if (inputs.length === 0) return;
+      let total = 0;
+      inputs.forEach(inp => { total += Math.max(0, Number(inp.value || 0)); });
+      document.getElementById('prodStock').value = total;
+    }
+
+    function closeProductModal() { document.getElementById('productFormModal').classList.add('hidden'); }
+
+    function handlePhotoUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        const base64 = evt.target.result;
+        document.getElementById('prodUploadedBase64').value = base64;
+        document.getElementById('prodPhotoPreview').innerHTML = `<img src="${base64}" class="w-14 h-14 object-contain rounded" />`;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearUploadedPhoto() {
+      document.getElementById('prodUploadedBase64').value = '';
+      document.getElementById('prodPhotoInput').value = '';
+      const id = document.getElementById('prodId').value;
+      const p = products.find(x => x.id === id);
+      document.getElementById('prodPhotoPreview').innerHTML = `<div class="w-12 h-12">${getUniformSVG(p ? p.icon : 'shirt')}</div>`;
+    }
+
+    function saveProductForm(e) {
+      e.preventDefault();
+      const id = document.getElementById('prodId').value;
+      const name = document.getElementById('prodName').value.trim();
+      const category = document.getElementById('prodCategory').value;
+      const price = Number(document.getElementById('prodPrice').value);
+      const stock = Number(document.getElementById('prodStock').value);
+      const imageData = document.getElementById('prodUploadedBase64').value;
+
+      let savedProd;
+      if (id) {
+        const idx = products.findIndex(p => p.id === id);
+        if (idx !== -1) {
+          const updated = { ...products[idx], name, category, price, stock, imageData };
+          const qtyInputs = document.querySelectorAll('#prodSizeStockList [data-size-qty]');
+          if (qtyInputs.length > 0) {
+            const newSizes = {}, newSizeStock = {}, newOrder = [];
+            let sumStock = 0;
+            qtyInputs.forEach(inp => {
+              const sz = inp.getAttribute('data-size-qty');
+              const prInput = document.querySelector(`#prodSizeStockList [data-size-price="${sz}"]`);
+              const qVal = Math.max(0, Number(inp.value || 0));
+              const pVal = Math.max(0, Number(prInput ? prInput.value : price));
+              newOrder.push(sz);
+              newSizes[sz] = pVal;
+              newSizeStock[sz] = qVal;
+              sumStock += qVal;
+            });
+            updated.sizeOrder = newOrder;
+            updated.sizes = newSizes;
+            updated.sizeStock = newSizeStock;
+            updated.stock = sumStock;
+          }
+          products[idx] = updated;
+          savedProd = updated;
+        }
+        showToast('Item & per-size stock updated!');
+      } else {
+        savedProd = {
+          id: 'HP-' + Date.now(),
+          name,
+          subtitle: category,
+          category,
+          icon: category === 'Shoes' ? 'brownshoes' : 'shirt',
+          price,
+          stock,
+          imageData,
+          sizeOrder: ['Free Size'],
+          sizes: { 'Free Size': price },
+          sizeStock: { 'Free Size': stock }
+        };
+        products.push(savedProd);
+        showToast('New item added!');
+      }
+      saveProducts();
+      if (savedProd) {
+        enqueueSync('products', {
+          id: savedProd.id,
+          name: savedProd.name,
+          category: savedProd.category,
+          price: savedProd.price,
+          stock: savedProd.stock,
+          data: savedProd
+        });
+      }
+      checkLowStockAlerts(false);
+      closeProductModal();
+      renderInventoryTable();
+      renderPOSGrid();
+    }
+
+    function deleteProduct(id) {
+      products = products.filter(p => p.id !== id);
+      saveProducts();
+      renderInventoryTable();
+      renderPOSGrid();
+      showToast('Item deleted', 'info');
+    }
+
+    function renderInvoicesTable() {
+      const q = (document.getElementById('invoiceSearch').value || '').toLowerCase().trim();
+      const tbody = document.getElementById('invoicesTableBody');
+      const filtered = invoices.filter(i => !q || i.id.toLowerCase().includes(q) || i.customerName.toLowerCase().includes(q));
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="px-4 py-10 text-center text-slate-400 font-semibold">No saved invoices yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered.map(inv => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="px-4 py-3 font-extrabold text-brand-700">${inv.id}</td>
+          <td class="px-4 py-3 text-xs text-slate-600">${inv.dateStr}<br/><span class="text-slate-400">${inv.timeStr}</span></td>
+          <td class="px-4 py-3 font-semibold text-slate-900">${inv.customerName}</td>
+          <td class="px-4 py-3 text-slate-600">${inv.items.reduce((s, x) => s + x.qty, 0)} pcs</td>
+          <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">${inv.paymentMode}</span></td>
+          <td class="px-4 py-3 font-extrabold text-slate-900">${formatRs(inv.total)}</td>
+          <td class="px-4 py-3 font-semibold text-emerald-700">${formatRs(inv.paid)}</td>
+          <td class="px-4 py-3 font-bold ${inv.balance > 0 ? 'text-rose-600' : 'text-slate-400'}">${formatRs(inv.balance)}</td>
+          <td class="px-4 py-3 text-right">
+            <button onclick='reprintInvoice("${inv.id}")' class="px-3 py-1.5 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 text-xs font-bold">View / Print</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function reprintInvoice(id) {
+      const inv = invoices.find(x => x.id === id);
+      if (inv) showReceiptPreview(inv);
+    }
+
+    function updateUdharBadge() {
+      const pendingCount = udharLedger.filter(u => u.balance > 0).length;
+      const badge = document.getElementById('udharBadge');
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function renderUdharTable() {
+      const tbody = document.getElementById('udharTableBody');
+      const totalPending = udharLedger.reduce((s, u) => s + u.balance, 0);
+      document.getElementById('totalPendingUdhar').textContent = formatRs(totalPending);
+      if (udharLedger.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400 font-semibold">No Udhar records yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = udharLedger.map(u => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="px-4 py-3 font-bold text-slate-900">${u.name}</td>
+          <td class="px-4 py-3 text-slate-600">${u.phone}</td>
+          <td class="px-4 py-3 font-semibold text-slate-700">${formatRs(u.totalCredit)}</td>
+          <td class="px-4 py-3 font-semibold text-emerald-700">${formatRs(u.totalPaid)}</td>
+          <td class="px-4 py-3 font-extrabold ${u.balance > 0 ? 'text-rose-600' : 'text-emerald-600'}">${u.balance > 0 ? formatRs(u.balance) : 'Cleared'}</td>
+          <td class="px-4 py-3 text-xs text-slate-500">${u.lastUpdated}</td>
+          <td class="px-4 py-3 text-right">
+            ${u.balance > 0
+              ? `<button onclick="openUdharPayModal('${u.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">Receive Pay</button>`
+              : `<span class="text-xs font-bold text-emerald-600">Paid ✓</span>`}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openUdharPayModal(id) {
+      const u = udharLedger.find(x => x.id === id);
+      if (!u) return;
+      document.getElementById('udharPayId').value = u.id;
+      document.getElementById('udharPayName').textContent = u.name;
+      document.getElementById('udharPayRemaining').textContent = formatRs(u.balance);
+      document.getElementById('udharPayAmount').value = '';
+      document.getElementById('udharPayAmount').max = u.balance;
+      document.getElementById('udharPayModal').classList.remove('hidden');
+    }
+
+    function closeUdharPayModal() { document.getElementById('udharPayModal').classList.add('hidden'); }
+
+    function fillFullUdhar() {
+      const id = document.getElementById('udharPayId').value;
+      const u = udharLedger.find(x => x.id === id);
+      if (u) document.getElementById('udharPayAmount').value = u.balance;
+    }
+
+    function submitUdharPayment(e) {
+      e.preventDefault();
+      const id = document.getElementById('udharPayId').value;
+      const amt = Number(document.getElementById('udharPayAmount').value);
+      const u = udharLedger.find(x => x.id === id);
+      if (!u || amt <= 0) return;
+
+      const pay = Math.min(amt, u.balance);
+      u.totalPaid += pay;
+      u.balance -= pay;
+      u.lastUpdated = new Date().toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
+      saveUdhar();
+
+      enqueueSync('udhar_ledger', {
+        id: u.id,
+        name: u.name,
+        phone: u.phone,
+        balance: u.balance,
+        data: u
+      });
+
+      udharPayments.unshift({ id: 'WP-' + Date.now(), udharId: u.id, name: u.name, amount: pay, timestamp: Date.now() });
+      saveUdharPayments();
+
+      updateUdharBadge();
+      closeUdharPayModal();
+      renderUdharTable();
+      showToast(`Received ${formatRs(pay)} from ${u.name}`);
+    }
+
+    function setReportRange(range) { activeReportRange = range; renderReports(); }
+    function formatShortAmount(n) {
+      if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+      return String(Math.round(n));
+    }
+    function getInvTimestamp(inv) {
+      if (inv.timestamp) return inv.timestamp;
+      const parsed = Date.parse(inv.dateStr);
+      return isNaN(parsed) ? Date.now() : parsed;
+    }
+
+    function renderReports() {
+      ['today', '7d', '30d'].forEach(r => {
+        const btn = document.getElementById(`rf-${r}`);
+        if (!btn) return;
+        btn.className = r === activeReportRange
+          ? 'rf-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-white text-[#0b0f14] shadow-sm transition'
+          : 'rf-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-[#131820] text-slate-300 border border-[#222a36] hover:bg-slate-800 transition';
+      });
+
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      let cutoff = startOfToday;
+      if (activeReportRange === '7d') cutoff = startOfToday - (6 * 86400000);
+      if (activeReportRange === '30d') cutoff = startOfToday - (29 * 86400000);
+
+      const periodInvoices = invoices.filter(inv => getInvTimestamp(inv) >= cutoff);
+      const periodPayments = udharPayments.filter(p => (p.timestamp || 0) >= cutoff);
+
+      const kulSale = periodInvoices.reduce((s, i) => s + Number(i.total || 0), 0);
+      const billCount = periodInvoices.length;
+      const udhaarDiya = periodInvoices.reduce((s, i) => s + Number(i.balance || 0), 0);
+      const udhaarWasool = periodPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+      const discountDiya = periodInvoices.reduce((s, i) => s + Number(i.discount || 0), 0);
+      const kulUdhaarBaqi = udharLedger.reduce((s, u) => s + Number(u.balance || 0), 0);
+      const cashIn = periodInvoices.filter(i => i.paymentMode === 'Cash').reduce((s, i) => s + Number(i.paid || 0), 0);
+      const digitalIn = periodInvoices.filter(i => ['EasyPaisa', 'JazzCash', 'Bank Transfer'].includes(i.paymentMode)).reduce((s, i) => s + Number(i.paid || 0), 0);
+
+      document.getElementById('rep-kul-sale').textContent = 'Rs ' + kulSale.toLocaleString('en-PK');
+      document.getElementById('rep-bill-count').textContent = `${billCount} bill${billCount === 1 ? '' : 's'}`;
+      document.getElementById('rep-udhaar-diya').textContent = 'Rs ' + udhaarDiya.toLocaleString('en-PK');
+      document.getElementById('rep-udhaar-wasool').textContent = 'Rs ' + udhaarWasool.toLocaleString('en-PK');
+      document.getElementById('rep-discount').textContent = 'Rs ' + discountDiya.toLocaleString('en-PK');
+      document.getElementById('rep-udhaar-baqi').textContent = 'Rs ' + kulUdhaarBaqi.toLocaleString('en-PK');
+      document.getElementById('rep-cash-in').textContent = 'Rs ' + cashIn.toLocaleString('en-PK');
+      document.getElementById('rep-wallet-breakdown').textContent = `EasyPaisa / JazzCash / Bank: Rs ${digitalIn.toLocaleString('en-PK')}`;
+
+      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const dayBuckets = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const dStart = d.getTime();
+        const dEnd = dStart + 86400000;
+        const total = invoices.filter(inv => { const ts = getInvTimestamp(inv); return ts >= dStart && ts < dEnd; }).reduce((s, inv) => s + Number(inv.total || 0), 0);
+        dayBuckets.push({ label: days[d.getDay()], total });
+      }
+      const maxVal = Math.max(...dayBuckets.map(b => b.total), 100);
+      document.getElementById('rep-7day-chart').innerHTML = dayBuckets.map(b => {
+        const pct = b.total > 0 ? Math.max(8, Math.round((b.total / maxVal) * 100)) : 2;
+        return `
+          <div class="flex-1 flex flex-col items-center justify-end h-full">
+            <div class="text-[11px] font-bold ${b.total > 0 ? 'text-white' : 'text-slate-600'} mb-1">${b.total > 0 ? formatShortAmount(b.total) : ''}</div>
+            <div class="w-full max-w-[68px] rounded-t-md transition-all duration-300 ${b.total > 0 ? 'bg-white' : 'bg-slate-800'}" style="height:${pct}%;"></div>
+            <div class="text-[11px] font-semibold text-slate-400 mt-2">${b.label}</div>
+          </div>
+        `;
+      }).join('');
+
+      const itemMap = {};
+      periodInvoices.forEach(inv => {
+        (inv.items || []).forEach(it => {
+          if (!itemMap[it.name]) itemMap[it.name] = { name: it.name, qty: 0, revenue: 0 };
+          itemMap[it.name].qty += Number(it.qty || 0);
+          itemMap[it.name].revenue += Number(it.qty || 0) * Number(it.price || 0);
+        });
+      });
+      const topList = Object.values(itemMap).sort((a, b) => b.revenue - a.revenue).slice(0, 8);
+      const topEl = document.getElementById('rep-top-items');
+      topEl.innerHTML = topList.length === 0
+        ? `<div class="py-4 text-xs text-slate-500">Is period mein abhi koi item sale nahi hua.</div>`
+        : topList.map(it => `
+          <div class="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <span class="font-bold text-white truncate flex-1">${it.name}</span>
+            <span class="text-slate-400 font-semibold w-20 text-right">${it.qty} pcs</span>
+            <span class="font-extrabold text-white w-28 text-right">Rs ${it.revenue.toLocaleString('en-PK')}</span>
+          </div>
+        `).join('');
+    }
+
+    function exportBackupJSON() {
+      const data = { exportedAt: new Date().toISOString(), shop: 'Zia & Sons (Habib Public)', products, invoices, udharLedger, udharPayments };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ZiaAndSons_Backup_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup file downloaded!');
+    }
+
+    function importBackupJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          if (Array.isArray(parsed.products)) products = parsed.products;
+          if (Array.isArray(parsed.invoices)) invoices = parsed.invoices;
+          if (Array.isArray(parsed.udharLedger)) udharLedger = parsed.udharLedger;
+          if (Array.isArray(parsed.udharPayments)) udharPayments = parsed.udharPayments;
+          saveProducts(); saveInvoices(); saveUdhar(); saveUdharPayments();
+          invalidateCustomerCache();
+          renderPOSGrid();
+          updateUdharBadge();
+          showToast('Backup restored successfully!');
+        } catch (err) {
+          showToast('Invalid JSON backup file!', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function resetToDefaultPriceList() {
+      products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+      saveProducts();
+      renderPOSGrid();
+      renderInventoryTable();
+      showToast('Official Habib Public price list & SVGs restored!', 'info');
+    }
+
+    // ---------- Boot & Service Worker ----------
+    window.addEventListener('online', () => { updateSyncUI(); syncNow(); });
+    window.addEventListener('offline', () => { updateSyncUI(); showToast('Net off — offline billing active!', 'info'); });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      loadSyncAndAlertConfig();
+      updateClock();
+      setInterval(updateClock, 1000);
+      renderCategoryPills();
+      setPaymentMode('Cash');
+      switchTab('pos');
+      renderCart();
+      updateUdharBadge();
+      checkLowStockAlerts(false);
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+      }
+      if (navigator.onLine && syncConfig.url && syncConfig.anonKey && syncQueue.length > 0) {
+        syncNow();
+      }
+    });
+  </script>
+</body>
+</html>
