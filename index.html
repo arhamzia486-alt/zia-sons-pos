@@ -1,34 +1,24 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zia &amp; Sons — Uniform Shop POS</title>
-  <link rel="manifest" href="/manifest.json" />
-  <meta name="theme-color" content="#7A1C28" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#fdf2f4',
-              100: '#fbe2e6',
-              200: '#f5c2ca',
-              300: '#ec97a5',
-              400: '#df6377',
-              500: '#cb3b54',
-              600: '#7A1C28',
-              700: '#641520',
-              800: '#53141d',
-              900: '#47141c',
+<title>Zia &amp; Sons — Uniform Shop POS (Habib Public)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#fdf2f4',
+                100: '#fce7ea',
+                500: '#9b2232',
+                600: '#7A1C28',
+                700: '#5e141e',
+                800: '#4a1018',
+                900: '#3b0d13'
+              }
             }
           }
         }
-      }
-    };
-  </script>
+      };
+    </script>
   <style>
     /* Custom scrollbars */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -110,6 +100,9 @@
           <button type="button" onclick="syncNow()" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-brand-600 hover:bg-brand-700 text-white transition">
             Sync Now
           </button>
+          <button type="button" id="staffLockBtn" onclick="toggleStaffLock()" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/30 transition">
+            Staff Mode (Locked)
+          </button>
         </div>
       </div>
 
@@ -121,6 +114,9 @@
         <button onclick="switchTab('inventory')" id="tab-inventory" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
           Inventory
         </button>
+        <button onclick="switchTab('drivers')" id="tab-drivers" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
+          Van Drivers
+        </button>
         <button onclick="switchTab('invoices')" id="tab-invoices" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
           Invoices
         </button>
@@ -131,7 +127,7 @@
         <button onclick="switchTab('reports')" id="tab-reports" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
           Reports
         </button>
-        <button onclick="switchTab('backup')" id="tab-backup" class="tab-btn px-3 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap">
+        <button onclick="switchTab('backup')" id="tab-backup" class="tab-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition whitespace-nowrap">
           Backup &amp; Sync
         </button>
       </nav>
@@ -185,7 +181,7 @@
                 autocomplete="off"
                 oninput="showCustomerSuggestions(this.value)"
                 onfocus="showCustomerSuggestions(this.value)"
-                placeholder="Customer Name (type A, B...)"
+                placeholder="Customer / Driver Name"
                 class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <div id="custSuggestionsBox" class="hidden absolute left-0 right-0 bottom-full mb-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-48 overflow-y-auto z-50 divide-y divide-slate-100"></div>
@@ -272,6 +268,39 @@
       </div>
     </section>
 
+    <!-- ==================== VIEW 2B: VAN DRIVERS ==================== -->
+    <section id="view-drivers" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+        <div class="mb-4">
+          <h2 class="text-lg font-extrabold text-slate-900">Van Drivers</h2>
+          <p class="text-xs text-slate-500">Add van drivers' names and phone numbers for quick Udhaar billing &amp; tracking.</p>
+        </div>
+        <form onsubmit="addVanDriver(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input type="text" id="driverNameInput" required placeholder="Driver Name" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white" />
+          <input type="tel" id="driverPhoneInput" required placeholder="Phone (03xx-...)" class="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white" />
+          <button type="submit" class="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition">
+            Add Van Driver
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-bold">
+              <tr>
+                <th class="px-4 py-3">Driver Name</th>
+                <th class="px-4 py-3">Phone</th>
+                <th class="px-4 py-3">Udhaar Balance</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="vanDriversTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== VIEW 3: SAVED INVOICES ==================== -->
     <section id="view-invoices" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -317,7 +346,7 @@
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-extrabold text-slate-900">Udhaar Ledger (Credit Book)</h2>
-          <p class="text-xs text-slate-500">Track pending customer balances and record payments received.</p>
+          <p class="text-xs text-slate-500">Track pending customer &amp; van driver balances and record payments received.</p>
         </div>
         <div class="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-right">
           <div class="text-[10px] font-bold uppercase text-rose-600">Total Pending Udhaar</div>
@@ -347,7 +376,6 @@
 
     <!-- ==================== VIEW 4B: REPORTS (DARK THEME) ==================== -->
     <section id="view-reports" class="hidden space-y-5 shadow-xl">
-      <!-- Time Filter Pills -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <button onclick="setReportRange('today')" id="rf-today" class="rf-btn px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition">Aaj</button>
@@ -357,7 +385,6 @@
         <span class="text-xs text-slate-400 font-medium">Zia &amp; Sons Sales &amp; Udhaar Summary</span>
       </div>
 
-      <!-- 6 Metric Summary Cards (3x2 Grid) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         <div class="report-card-white p-5 flex flex-col justify-between shadow-sm">
           <div class="text-xs font-semibold text-slate-600">Kul sale</div>
@@ -391,13 +418,11 @@
         </div>
       </div>
 
-      <!-- Bar Chart Card -->
       <div class="report-card p-5">
         <h3 class="text-sm sm:text-base font-extrabold text-white mb-5">Pichhle 7 din ki sale</h3>
         <div id="rep-7day-chart" class="flex items-end justify-between gap-2 sm:gap-4 h-44 pt-6 px-1"></div>
       </div>
 
-      <!-- Top Selling Items Card -->
       <div class="report-card p-5">
         <h3 class="text-sm sm:text-base font-extrabold text-white mb-3">Sab se zyada bikne wali cheezein</h3>
         <div id="rep-top-items" class="divide-y divide-slate-800/80"></div>
@@ -406,7 +431,6 @@
 
     <!-- ==================== VIEW 5: BACKUP, CLOUD SYNC & LOW-STOCK ALERTS ==================== -->
     <section id="view-backup" class="hidden max-w-4xl mx-auto space-y-4">
-      <!-- Cloud Sync Settings (Supabase) -->
       <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -434,11 +458,10 @@
         </div>
       </div>
 
-      <!-- Low Stock Attention Notification Settings -->
       <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
         <div>
           <h2 class="text-lg font-extrabold text-slate-900">Low-Stock Attention Notifications</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Jab kisi item ka stock threshold se kam ho jaye, PC browser notification + beep alert bajega (aur optional ntfy topic par bhi bhej sakte hain).</p>
+          <p class="text-xs text-slate-500 mt-0.5">Jab kisi item ka stock threshold se kam ho jaye, PC browser notification + beep alert bajega.</p>
         </div>
 
         <div class="grid sm:grid-cols-3 gap-3">
@@ -459,7 +482,6 @@
         </div>
       </div>
 
-      <!-- Backup & Restore -->
       <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
         <div>
           <h2 class="text-lg font-extrabold text-slate-900">Backup &amp; Restore Data</h2>
@@ -479,13 +501,56 @@
           </div>
         </div>
         <div class="pt-4 border-t border-slate-200 flex items-center justify-between">
-          <div class="text-xs text-slate-500">Want to reload the official Habib Public price list &amp; default vector illustrations (including Shoes &amp; Socks)?</div>
+          <div class="text-xs text-slate-500">Want to reload the official Habib Public price list &amp; default vector illustrations?</div>
           <button onclick="resetToDefaultPriceList()" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-bold transition">Reset Defaults</button>
+        </div>
+      </div>
+
+      <!-- Owner Security: Change Staff PIN -->
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">Staff PIN Security</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Change the owner PIN used to unlock Inventory, Invoices, Reports, and Backup &amp; Sync.</p>
+          </div>
+          <button type="button" onclick="toggleStaffLockButton()" class="px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold transition">
+            Lock Staff Mode
+          </button>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">New Staff / Owner PIN</label>
+            <input type="password" id="newStaffPinInput" inputmode="numeric" maxlength="12" placeholder="e.g. 222444" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">Confirm New PIN</label>
+            <input type="password" id="confirmStaffPinInput" inputmode="numeric" maxlength="12" placeholder="Re-enter PIN" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="saveNewStaffPin()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition">Save New PIN</button>
         </div>
       </div>
     </section>
 
   </main>
+
+  <!-- ==================== MODAL 0: STAFF PIN LOCK ==================== -->
+  <div id="staffLockModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-xs overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-extrabold text-slate-900">Owner PIN Required</h3>
+        <button type="button" onclick="closeStaffLockModal()" class="text-slate-400 hover:text-slate-700">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form onsubmit="submitStaffPin(event)" class="p-5 space-y-4">
+        <p class="text-xs text-slate-500">Staff can use POS, Van Drivers &amp; Udhaar. Enter owner PIN to access Inventory, Invoices, Reports &amp; Backup.</p>
+        <input type="password" id="staffPinInput" inputmode="numeric" maxlength="12" required placeholder="Enter PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-center text-lg font-extrabold tracking-widest focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm transition">Unlock</button>
+      </form>
+    </div>
+  </div>
 
   <!-- ==================== MODAL 1: SELECT SIZE & QUANTITY ==================== -->
   <div id="selectItemModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
@@ -506,13 +571,11 @@
           <div id="modalItemPrice" class="text-xl font-extrabold text-brand-700 shrink-0"></div>
         </div>
 
-        <!-- Size Selector -->
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Select Size &amp; Price</label>
           <div id="modalSizeGrid" class="grid grid-cols-3 sm:grid-cols-4 gap-1.5 max-h-40 overflow-y-auto pr-1"></div>
         </div>
 
-        <!-- Quantity Selector -->
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-2">Quantity</label>
           <div class="flex items-center gap-3">
@@ -533,7 +596,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL 2: ADD / EDIT INVENTORY PRODUCT (WITH PHOTO UPLOAD) ==================== -->
+  <!-- ==================== MODAL 2: ADD / EDIT INVENTORY PRODUCT ==================== -->
   <div id="productFormModal" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 no-print">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
@@ -642,6 +705,9 @@
       </div>
       <div class="p-3.5 border-t border-slate-200 flex gap-2 bg-white no-print">
         <button onclick="closeReceiptModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">Close</button>
+        <button type="button" onclick="sendReceiptOnWhatsApp()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition">
+          <span>WhatsApp</span>
+        </button>
         <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
           <span>Print 80mm</span>
@@ -656,14 +722,130 @@
     const LS_INVOICES = 'ziasons_habib_invoices_v2';
     const LS_UDHAR    = 'ziasons_habib_udhar_v2';
     const LS_UDHAR_PAYMENTS = 'ziasons_habib_udhar_payments_v1';
+    const LS_VAN_DRIVERS = 'ziasons_van_drivers_v1';
     const LS_SYNC_CONFIG = 'ziasons_sync_config_v1';
     const LS_SYNC_QUEUE = 'ziasons_sync_queue_v1';
     const LS_ALERT_CONFIG = 'ziasons_alert_config_v1';
+    const LS_STAFF_PIN = 'ziasons_staff_pin_v1';
+    const LS_WA_GROUP_URL = 'ziasons_wa_group_url_v1';
+    const DEFAULT_WA_GROUP_URL = 'https://chat.whatsapp.com/CRxFIEd0HLkGDO6UNyK37I?s=qt&p=a&iam=2';
+
+    // Staff PIN: three 2s and three 4s (222444) by default, overridable via Backup & Sync
+    const DEFAULT_STAFF_PIN = '222444';
+    let staffUnlockPin = DEFAULT_STAFF_PIN;
+    let isOwnerUnlocked = false;
+    let pendingLockedTab = null;
 
     let syncConfig = { url: '', anonKey: '', lastSync: '' };
     let syncQueue = [];
     let alertConfig = { lowStockThreshold: 10, ntfyTopic: '', alertedIds: [] };
     let isSyncing = false;
+    let pendingRestrictedTab = null;
+
+    function updateStaffLockButton() {
+      const btn = document.getElementById('staffLockBtn');
+      if (!btn) return;
+      if (isOwnerUnlocked) {
+        btn.textContent = 'Owner Unlocked (Lock)';
+        btn.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold transition whitespace-nowrap border border-emerald-400/40 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30';
+      } else {
+        btn.textContent = 'Staff Mode (Locked)';
+        btn.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold transition whitespace-nowrap border border-amber-400/40 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30';
+      }
+    }
+
+    function updateStaffLockButtonUI() {
+      updateStaffLockButton();
+    }
+
+    function loadStaffLockState() {
+      try {
+        const savedPin = localStorage.getItem(LS_STAFF_PIN);
+        staffUnlockPin = savedPin && savedPin.trim() ? savedPin.trim() : DEFAULT_STAFF_PIN;
+      } catch (e) {
+        staffUnlockPin = DEFAULT_STAFF_PIN;
+      }
+      isOwnerUnlocked = sessionStorage.getItem('ziasons_owner_unlocked') === '1';
+      updateStaffLockButton();
+    }
+
+    function saveNewStaffPin() {
+      if (!isOwnerUnlocked) {
+        openStaffLockModal('backup');
+        return;
+      }
+      const newPin = (document.getElementById('newStaffPinInput').value || '').trim();
+      const confirmPin = (document.getElementById('confirmStaffPinInput').value || '').trim();
+      if (newPin.length < 4) {
+        showToast('PIN must be at least 4 characters.', 'error');
+        return;
+      }
+      if (newPin !== confirmPin) {
+        showToast('PIN and Confirm PIN do not match.', 'error');
+        return;
+      }
+      staffUnlockPin = newPin;
+      localStorage.setItem(LS_STAFF_PIN, staffUnlockPin);
+      document.getElementById('newStaffPinInput').value = '';
+      document.getElementById('confirmStaffPinInput').value = '';
+      showToast('Staff PIN updated successfully!');
+    }
+
+    function openStaffLockModal(targetTab = null) {
+      pendingLockedTab = targetTab;
+      pendingRestrictedTab = targetTab;
+      const err = document.getElementById('staffPinError');
+      const input = document.getElementById('staffPinInput');
+      if (err) err.classList.add('hidden');
+      if (input) input.value = '';
+      document.getElementById('staffLockModal').classList.remove('hidden');
+      setTimeout(() => input && input.focus(), 50);
+    }
+
+    function closeStaffLockModal() {
+      pendingLockedTab = null;
+      pendingRestrictedTab = null;
+      document.getElementById('staffLockModal').classList.add('hidden');
+    }
+
+    function submitStaffPin(e) {
+      e.preventDefault();
+      const pin = (document.getElementById('staffPinInput').value || '').trim();
+      if (pin === staffUnlockPin) {
+        isOwnerUnlocked = true;
+        sessionStorage.setItem('ziasons_owner_unlocked', '1');
+        updateStaffLockButton();
+        const nextTab = pendingRestrictedTab || pendingLockedTab || 'inventory';
+        closeStaffLockModal();
+        showToast('Owner mode unlocked!');
+        switchTab(nextTab);
+      } else {
+        const err = document.getElementById('staffPinError');
+        if (err) err.classList.remove('hidden');
+        showToast('Wrong PIN!', 'error');
+      }
+    }
+
+    function submitStaffUnlock(e) {
+      submitStaffPin(e);
+    }
+
+    function toggleStaffLock() {
+      if (isOwnerUnlocked) {
+        isOwnerUnlocked = false;
+        sessionStorage.removeItem('ziasons_owner_unlocked');
+        updateStaffLockButton();
+        showToast('Locked to Staff Mode', 'info');
+        const activeHidden = ['inventory', 'invoices', 'reports', 'backup'].some(t => !document.getElementById(`view-${t}`).classList.contains('hidden'));
+        if (activeHidden) switchTab('pos');
+      } else {
+        openStaffLockModal(null);
+      }
+    }
+
+    function toggleStaffLockButton() {
+      toggleStaffLock();
+    }
 
     function loadSyncAndAlertConfig() {
       try {
@@ -740,7 +922,6 @@
       if (lastLbl) lastLbl.textContent = `Last sync: ${syncConfig.lastSync || 'Never'}`;
     }
 
-    // ---------- PULL LATEST DATA FROM SUPABASE (PC <-> MOBILE SYNC) ----------
     async function pullFromSupabase(silent = true) {
       if (!navigator.onLine || !syncConfig.url || !syncConfig.anonKey) return;
       const headers = {
@@ -811,6 +992,7 @@
         if (changed) {
           renderPOSGrid();
           renderInventoryTable();
+          renderVanDriversTable();
           renderInvoicesTable();
           renderUdharTable();
           updateUdharBadge();
@@ -840,7 +1022,6 @@
       updateSyncUI();
 
       try {
-        // 1. Push any queued local changes
         const remaining = [];
         for (const item of syncQueue) {
           const res = await fetch(`${syncConfig.url}/rest/v1/${item.table}`, {
@@ -858,7 +1039,6 @@
         syncQueue = remaining;
         localStorage.setItem(LS_SYNC_QUEUE, JSON.stringify(syncQueue));
 
-        // 2. Pull latest data from other devices (PC <-> Mobile)
         await pullFromSupabase(true);
 
         syncConfig.lastSync = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -955,7 +1135,6 @@
       }
     }
 
-    // ---------- Realistic Shaded Vector Illustrations (Boys, Girls, College & Shoes) ----------
     function getUniformSVG(iconType) {
       const svgs = {
         shirt: `<svg viewBox="0 0 120 120" class="w-full h-full drop-shadow-sm">
@@ -1254,7 +1433,6 @@
       return svgs[iconType] || svgs.shirt;
     }
 
-    // ---------- Official Habib Public (Boys, Girls, College, Shoes & Socks) Price List ----------
     const DEFAULT_PRODUCTS = [
       { id: 'HP-SHIRT', name: 'Shirt (Boys)', subtitle: 'White School Shirt', category: 'Shirts & Pants', icon: 'shirt', stock: 120, price: 1050, imageData: '', sizes: { '20': 1050, '22': 1100, '24': 1150, '26': 1200, '28': 1250, 'S': 1450, 'M': 1500, 'L': 1600, 'XL': 1700, 'XXL': 1800, 'XXXL': 1900 } },
       { id: 'HP-PANT', name: 'Pant (Without Elastic)', subtitle: 'Maroon Tailored Pant', category: 'Shirts & Pants', icon: 'pant', stock: 85, price: 1700, imageData: '', sizes: { '28': 1700, '30': 1750, '32': 1750, '34': 1800, '36': 1800, '38': 1900, '40': 1950, '42': 2000, '44': 2150 } },
@@ -1299,12 +1477,78 @@
     let modalSelectedSize = null;
     let modalSelectedPrice = 0;
     let indexedCustomersCache = null;
+    let currentReceiptInvoice = null;
+
+    function normalizeWhatsAppPhone(phone) {
+      const digits = String(phone || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (digits.startsWith('92')) return digits;
+      if (digits.startsWith('0')) return '92' + digits.slice(1);
+      if (digits.length === 10 && digits.startsWith('3')) return '92' + digits;
+      return digits;
+    }
+
+    function buildWhatsAppReceiptText(inv) {
+      const lines = [
+        `*ZIA AND SONS — HABIB PUBLIC*`,
+        `Invoice #: *${inv.id}*`,
+        `Date: ${inv.dateStr} ${inv.timeStr}`,
+        `Customer: ${inv.customerName}`,
+        `Payment: ${inv.paymentMode}`,
+        `----------------------`
+      ];
+      (inv.items || []).forEach(i => {
+        lines.push(`${i.name} (${i.size}) x${i.qty} = Rs. ${(i.qty * i.price).toLocaleString('en-PK')}`);
+      });
+      lines.push(`----------------------`);
+      lines.push(`Subtotal: Rs. ${Number(inv.subtotal || 0).toLocaleString('en-PK')}`);
+      if (Number(inv.discount || 0) > 0) {
+        lines.push(`Discount: -Rs. ${Number(inv.discount).toLocaleString('en-PK')}`);
+      }
+      lines.push(`*TOTAL: Rs. ${Number(inv.total || 0).toLocaleString('en-PK')}*`);
+      lines.push(`Paid: Rs. ${Number(inv.paid || 0).toLocaleString('en-PK')}`);
+      if (Number(inv.balance || 0) > 0) {
+        lines.push(`*UDHAR BALANCE: Rs. ${Number(inv.balance).toLocaleString('en-PK')}*`);
+      }
+      if (Number(inv.change || 0) > 0) {
+        lines.push(`Change: Rs. ${Number(inv.change).toLocaleString('en-PK')}`);
+      }
+      lines.push(``);
+      lines.push(`Bank: PK-88 MUCB 4009 143341001912`);
+      lines.push(`Ziaullah Khan: 0332-3433828`);
+      lines.push(`Online Delivery, WhatsApp & Info (Arham Zia): 0321-2701875`);
+      const waGroupUrl = (localStorage.getItem(LS_WA_GROUP_URL) || '').trim() || DEFAULT_WA_GROUP_URL;
+      lines.push(`Discount & updates group: ${waGroupUrl}`);
+      lines.push(`Thank you for shopping at Zia & Sons!`);
+      lines.push(`*NO RETURN, FIX RATE*`);
+      return lines.join('\n');
+    }
+
+    function sendReceiptOnWhatsApp() {
+      if (!currentReceiptInvoice) {
+        showToast('No receipt available to send.', 'error');
+        return;
+      }
+      const waPhone = normalizeWhatsAppPhone(currentReceiptInvoice.customerPhone);
+      const text = encodeURIComponent(buildWhatsAppReceiptText(currentReceiptInvoice));
+      const url = waPhone ? `https://wa.me/${waPhone}?text=${text}` : `https://wa.me/?text=${text}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      if (!waPhone) {
+        showToast('Customer number missing — WhatsApp opened to pick contact.', 'info');
+      }
+    }
 
     function invalidateCustomerCache() { indexedCustomersCache = null; }
 
     function getIndexedCustomers() {
       if (indexedCustomersCache) return indexedCustomersCache;
       const map = new Map();
+      vanDrivers.forEach(d => {
+        const name = (d.name || '').trim();
+        const phone = (d.phone || '').trim();
+        if (!name) return;
+        map.set(name.toLowerCase(), { name, phone, isPast: true });
+      });
       [...invoices, ...udharLedger].forEach(entry => {
         const name = (entry.customerName || entry.name || '').trim();
         const phone = (entry.customerPhone || entry.phone || '').trim();
@@ -1351,17 +1595,20 @@
         invoices = JSON.parse(localStorage.getItem(LS_INVOICES)) || [];
         udharLedger = JSON.parse(localStorage.getItem(LS_UDHAR)) || [];
         udharPayments = JSON.parse(localStorage.getItem(LS_UDHAR_PAYMENTS)) || [];
+        vanDrivers = JSON.parse(localStorage.getItem(LS_VAN_DRIVERS)) || [];
       } catch (e) {
         products = JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
         invoices = [];
         udharLedger = [];
         udharPayments = [];
+        vanDrivers = [];
       }
     }
     function saveProducts() { localStorage.setItem(LS_PRODUCTS, JSON.stringify(products)); }
     function saveInvoices() { localStorage.setItem(LS_INVOICES, JSON.stringify(invoices)); }
     function saveUdhar()    { localStorage.setItem(LS_UDHAR, JSON.stringify(udharLedger)); }
     function saveUdharPayments() { localStorage.setItem(LS_UDHAR_PAYMENTS, JSON.stringify(udharPayments)); }
+    function saveVanDrivers() { localStorage.setItem(LS_VAN_DRIVERS, JSON.stringify(vanDrivers)); }
     function formatRs(n) { return 'Rs. ' + Number(n || 0).toLocaleString('en-PK'); }
     function showToast(message, type = 'success') {
       const container = document.getElementById('toastContainer');
@@ -1380,7 +1627,12 @@
     }
 
     function switchTab(tab) {
-      ['pos', 'inventory', 'invoices', 'udhar', 'reports', 'backup'].forEach(t => {
+      const restrictedTabs = ['inventory', 'invoices', 'reports', 'backup'];
+      if (restrictedTabs.includes(tab) && !isOwnerUnlocked) {
+        openStaffLockModal(tab);
+        return;
+      }
+      ['pos', 'inventory', 'drivers', 'invoices', 'udhar', 'reports', 'backup'].forEach(t => {
         document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`tab-${t}`);
         if (t === tab) {
@@ -1391,10 +1643,56 @@
       });
       if (tab === 'pos') renderPOSGrid();
       if (tab === 'inventory') renderInventoryTable();
+      if (tab === 'drivers') renderVanDriversTable();
       if (tab === 'invoices') renderInvoicesTable();
       if (tab === 'udhar') renderUdharTable();
       if (tab === 'reports') renderReports();
       if (tab === 'backup') updateSyncUI();
+    }
+
+    function addVanDriver(e) {
+      e.preventDefault();
+      const name = (document.getElementById('driverNameInput').value || '').trim();
+      const phone = (document.getElementById('driverPhoneInput').value || '').trim();
+      if (!name || !phone) return;
+      vanDrivers.unshift({ id: 'VD-' + Date.now(), name, phone });
+      saveVanDrivers();
+      invalidateCustomerCache();
+      document.getElementById('driverNameInput').value = '';
+      document.getElementById('driverPhoneInput').value = '';
+      renderVanDriversTable();
+      showToast('Van driver added!');
+    }
+
+    function deleteVanDriver(id) {
+      vanDrivers = vanDrivers.filter(d => d.id !== id);
+      saveVanDrivers();
+      invalidateCustomerCache();
+      renderVanDriversTable();
+      showToast('Van driver removed', 'info');
+    }
+
+    function renderVanDriversTable() {
+      const tbody = document.getElementById('vanDriversTableBody');
+      if (!tbody) return;
+      if (vanDrivers.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400 font-semibold">No van drivers added yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = vanDrivers.map(d => {
+        const u = udharLedger.find(x => x.name.toLowerCase() === d.name.toLowerCase());
+        const bal = u ? Number(u.balance || 0) : 0;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-bold text-slate-900">${d.name}</td>
+            <td class="px-4 py-3 text-slate-600">${d.phone}</td>
+            <td class="px-4 py-3 font-extrabold ${bal > 0 ? 'text-rose-600' : 'text-emerald-600'}">${bal > 0 ? formatRs(bal) : 'Rs. 0'}</td>
+            <td class="px-4 py-3 text-right">
+              <button type="button" onclick="deleteVanDriver('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100">Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
     }
 
     function getProductVisualHTML(p, sizeClass = 'w-24 h-24') {
@@ -1624,7 +1922,7 @@
       'Arham', 'Ali', 'Ahmed', 'Ahsan', 'Amir', 'Anas', 'Adeel', 'Adnan', 'Asad', 'Ayesha', 'Amina', 'Alina', 'Areeba',
       'Bilal', 'Babar', 'Basit', 'Burhan', 'Bushra', 'Bisma', 'Danish', 'Dawood', 'Danyal', 'Ehsan', 'Fahad', 'Faisal',
       'Farhan', 'Faizan', 'Hamza', 'Hassan', 'Hussain', 'Ibrahim', 'Imran', 'Kamran', 'Kashif', 'Khalid', 'Muhammad',
-      'Bilal', 'Moiz', 'Mustafa', 'Noman', 'Omar', 'Osama', 'Raza', 'Rizwan', 'Saad', 'Salman', 'Shahzaib', 'Talha',
+      'Moiz', 'Mustafa', 'Noman', 'Omar', 'Osama', 'Raza', 'Rizwan', 'Saad', 'Salman', 'Shahzaib', 'Talha',
       'Umar', 'Usman', 'Waqas', 'Yasir', 'Zain', 'Zeeshan', 'Zubair', 'Ziaullah'
     ];
 
@@ -1731,12 +2029,11 @@
       const custPhone = document.getElementById('custPhone').value.trim() || '-';
 
       if (balance > 0 && custName === 'Walk-in Customer') {
-        showToast('Please enter Customer Name for Udhar balance!', 'error');
+        showToast('Please enter Customer / Driver Name for Udhar balance!', 'error');
         document.getElementById('custName').focus();
         return;
       }
 
-      // Unique invoice ID across PC & mobile using timestamp suffix so bills don't overwrite each other
       const shortTs = String(Date.now()).slice(-4);
       const invoiceId = 'HP-' + String(1001 + invoices.length) + '-' + shortTs;
       const now = new Date();
@@ -1777,7 +2074,6 @@
       saveInvoices();
       invalidateCustomerCache();
 
-      // Queue for offline-first Supabase sync
       enqueueSync('invoices', {
         id: invoice.id,
         customer_name: invoice.customerName,
@@ -1833,12 +2129,17 @@
       checkLowStockAlerts(false);
       updateUdharBadge();
       renderPOSGrid();
+      renderVanDriversTable();
       clearCart();
       showReceiptPreview(invoice);
-      showToast(`Invoice ${invoiceId} saved (${navigator.onLine ? 'syncing' : 'offline queue'})!`);
+      showToast(`Invoice ${invoiceId} saved!`);
     }
 
     function showReceiptPreview(inv) {
+      currentReceiptInvoice = inv;
+      const waGroupUrl = (localStorage.getItem(LS_WA_GROUP_URL) || '').trim() || DEFAULT_WA_GROUP_URL;
+      const qrImgSrc = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(waGroupUrl)}`;
+
       const itemsRows = inv.items.map(i => `
         <tr class="border-b border-dotted border-black/30">
           <td class="py-0.5 pr-1">
@@ -1883,23 +2184,43 @@
           </div>
           <div class="flex justify-between"><span>Paid:</span><span>Rs. ${inv.paid.toLocaleString()}</span></div>
           ${inv.balance > 0 ? `<div class="flex justify-between font-bold"><span>UDHAR BALANCE:</span><span>Rs. ${inv.balance.toLocaleString()}</span></div>` : ''}
-          ${inv.change > 0 ? `<div class="flex justify-between"><span>Change:</span><span>Rs. ${inv.change.toLocaleString()}</span></div>` : ''}
+          <div class="flex justify-between"><span>Change:</span><span>Rs. ${inv.change.toLocaleString()}</span></div>
         </div>
-        <div class="text-[10px] text-center space-y-1 border-b border-dashed border-black pb-2 mb-2">
-          <div class="font-bold">BANK ACCOUNT:</div>
-          <div>PK-88 MUCB 4009 143341001912</div>
-          <div class="font-bold">ZIA &amp; SONS</div>
-          <div class="pt-1 font-bold">ZIAULLAH KHAN</div>
-          <div>0332-3433828 | 0321-2701875</div>
+        <div class="text-[9.5px] leading-relaxed text-center space-y-1 border-b border-dashed border-black pb-2 mb-2">
+          <div><span class="font-black">BANK ACCOUNT:</span> <span class="font-semibold">PK-88 MUCB 4009 143341001912</span></div>
+          <div><span class="font-black">ZIAULLAH KHAN:</span> <span class="font-bold">0332-3433828</span></div>
+          <div class="pt-0.5"><span class="font-black">Online Delivery, WhatsApp &amp; Info:</span></div>
+          <div><span class="font-bold">Arham Zia</span> • <span class="font-bold">0321-2701875</span></div>
         </div>
-        <div class="text-center text-[11px] font-black tracking-wide">
-          NO RETURN, FIX RATE
+        <div class="border border-black/40 rounded-md p-1.5 mb-1.5 text-center bg-white">
+          <div class="text-[10px] font-black text-black leading-tight">Zia &amp; Sons Uniform</div>
+          <div class="text-[8.5px] font-semibold text-black/75 leading-tight mb-1">WhatsApp Group &bull; Discounts &amp; Updates</div>
+          <div class="flex justify-center">
+            <img
+              src="${qrImgSrc}"
+              alt="Zia & Sons WhatsApp Group QR"
+              class="w-24 h-24 rounded border border-black/30 p-0.5 bg-white object-contain"
+              onerror="this.style.display='none'; document.getElementById('waQrFallback').classList.remove('hidden');"
+            />
+            <div id="waQrFallback" class="hidden w-24 h-24 rounded border border-black/30 flex flex-col items-center justify-center p-1 bg-white text-black">
+              <div class="text-[9px] font-black">WA QR</div>
+              <div class="text-[7.5px] text-black/75 mt-0.5 break-all">${waGroupUrl}</div>
+            </div>
+          </div>
+          <div class="text-[8px] font-semibold text-black/80 leading-tight mt-1">
+            Scan this QR code using the WhatsApp camera to join this group
+          </div>
+        </div>
+        <div class="text-center leading-tight space-y-0.5">
+          <div class="text-[10px] font-black tracking-wide">NO RETURN, FIX RATE</div>
+          <div class="text-[9px] font-semibold">Thank you for shopping at Zia &amp; Sons!</div>
         </div>
       `;
       document.getElementById('receiptModal').classList.remove('hidden');
     }
 
     function closeReceiptModal() {
+      currentReceiptInvoice = null;
       document.getElementById('receiptModal').classList.add('hidden');
     }
 
@@ -2208,6 +2529,7 @@
       updateUdharBadge();
       closeUdharPayModal();
       renderUdharTable();
+      renderVanDriversTable();
       showToast(`Received ${formatRs(pay)} from ${u.name}`);
     }
 
@@ -2302,7 +2624,7 @@
     }
 
     function exportBackupJSON() {
-      const data = { exportedAt: new Date().toISOString(), shop: 'Zia & Sons (Habib Public)', products, invoices, udharLedger, udharPayments };
+      const data = { exportedAt: new Date().toISOString(), shop: 'Zia & Sons (Habib Public)', products, invoices, udharLedger, udharPayments, vanDrivers };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2324,7 +2646,8 @@
           if (Array.isArray(parsed.invoices)) invoices = parsed.invoices;
           if (Array.isArray(parsed.udharLedger)) udharLedger = parsed.udharLedger;
           if (Array.isArray(parsed.udharPayments)) udharPayments = parsed.udharPayments;
-          saveProducts(); saveInvoices(); saveUdhar(); saveUdharPayments();
+          if (Array.isArray(parsed.vanDrivers)) vanDrivers = parsed.vanDrivers;
+          saveProducts(); saveInvoices(); saveUdhar(); saveUdharPayments(); saveVanDrivers();
           invalidateCustomerCache();
           renderPOSGrid();
           updateUdharBadge();
@@ -2344,12 +2667,12 @@
       showToast('Official Habib Public price list & SVGs restored!', 'info');
     }
 
-    // ---------- Boot & Service Worker ----------
     window.addEventListener('online', () => { updateSyncUI(); syncNow(true); });
     window.addEventListener('offline', () => { updateSyncUI(); showToast('Net off — offline billing active!', 'info'); });
 
     window.addEventListener('DOMContentLoaded', () => {
       loadData();
+      loadStaffLockState();
       loadSyncAndAlertConfig();
       updateClock();
       setInterval(updateClock, 1000);
@@ -2366,7 +2689,6 @@
       if (navigator.onLine && syncConfig.url && syncConfig.anonKey) {
         syncNow(true);
       }
-      // Auto pull & sync every 15 seconds when online
       setInterval(() => {
         if (navigator.onLine && syncConfig.url && syncConfig.anonKey) {
           syncNow(true);
