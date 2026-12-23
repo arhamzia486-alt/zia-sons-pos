@@ -411,7 +411,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-lg font-extrabold text-slate-900">Offline-First Cloud Sync (Supabase)</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Net band ho tab bhi bills/stock local save honge. Net aate hi queue automatically sync hogi.</p>
+            <p class="text-xs text-slate-500 mt-0.5">Net band ho tab bhi bills/stock local save honge. Net aate hi queue automatically push &amp; pull hogi.</p>
           </div>
           <span id="pendingQueueBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">0 queued</span>
         </div>
@@ -423,7 +423,7 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Supabase Publishable / anon Key</label>
-            <input type="password" id="sbKeyInput" placeholder="sb_publishable_... or eyJ..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            <input type="password" id="sbKeyInput" placeholder="eyJhbGci..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
           </div>
         </div>
 
@@ -740,14 +740,98 @@
       if (lastLbl) lastLbl.textContent = `Last sync: ${syncConfig.lastSync || 'Never'}`;
     }
 
-    async function syncNow() {
+    // ---------- PULL LATEST DATA FROM SUPABASE (PC <-> MOBILE SYNC) ----------
+    async function pullFromSupabase(silent = true) {
+      if (!navigator.onLine || !syncConfig.url || !syncConfig.anonKey) return;
+      const headers = {
+        'apikey': syncConfig.anonKey,
+        'Authorization': `Bearer ${syncConfig.anonKey}`
+      };
+
+      try {
+        const [invRes, prodRes, udhRes] = await Promise.all([
+          fetch(`${syncConfig.url}/rest/v1/invoices?select=*`, { headers }),
+          fetch(`${syncConfig.url}/rest/v1/products?select=*`, { headers }),
+          fetch(`${syncConfig.url}/rest/v1/udhar_ledger?select=*`, { headers })
+        ]);
+
+        let changed = false;
+
+        if (invRes.ok) {
+          const rows = await invRes.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            const remoteInvoices = rows.map(r => r.data).filter(Boolean);
+            const map = new Map();
+            invoices.forEach(inv => map.set(inv.id, inv));
+            remoteInvoices.forEach(inv => {
+              if (!map.has(inv.id)) {
+                map.set(inv.id, inv);
+                changed = true;
+              }
+            });
+            invoices = Array.from(map.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            saveInvoices();
+            invalidateCustomerCache();
+          }
+        }
+
+        if (prodRes.ok) {
+          const rows = await prodRes.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            const map = new Map();
+            products.forEach(p => map.set(p.id, p));
+            rows.forEach(r => {
+              if (r.data) {
+                ensureSizeStock(r.data);
+                map.set(r.id, r.data);
+                changed = true;
+              }
+            });
+            products = Array.from(map.values());
+            saveProducts();
+          }
+        }
+
+        if (udhRes.ok) {
+          const rows = await udhRes.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            const map = new Map();
+            udharLedger.forEach(u => map.set(u.id, u));
+            rows.forEach(r => {
+              if (r.data) {
+                map.set(r.id, r.data);
+                changed = true;
+              }
+            });
+            udharLedger = Array.from(map.values());
+            saveUdhar();
+          }
+        }
+
+        if (changed) {
+          renderPOSGrid();
+          renderInventoryTable();
+          renderInvoicesTable();
+          renderUdharTable();
+          updateUdharBadge();
+          if (!document.getElementById('view-reports').classList.contains('hidden')) {
+            renderReports();
+          }
+        }
+        if (!silent) showToast('Latest cloud data synced!');
+      } catch (e) {
+        if (!silent) showToast('Pull failed — check internet.', 'info');
+      }
+    }
+
+    async function syncNow(silent = false) {
       if (!navigator.onLine) {
-        showToast('Abhi net off hai — bills local queue mein safe hain.', 'info');
+        if (!silent) showToast('Abhi net off hai — bills local queue mein safe hain.', 'info');
         updateSyncUI();
         return;
       }
       if (!syncConfig.url || !syncConfig.anonKey) {
-        showToast('Backup & Sync tab mein Supabase URL aur anon key daalein.', 'info');
+        if (!silent) showToast('Backup & Sync tab mein Supabase URL aur anon key daalein.', 'info');
         updateSyncUI();
         return;
       }
@@ -756,6 +840,7 @@
       updateSyncUI();
 
       try {
+        // 1. Push any queued local changes
         const remaining = [];
         for (const item of syncQueue) {
           const res = await fetch(`${syncConfig.url}/rest/v1/${item.table}`, {
@@ -772,11 +857,17 @@
         }
         syncQueue = remaining;
         localStorage.setItem(LS_SYNC_QUEUE, JSON.stringify(syncQueue));
+
+        // 2. Pull latest data from other devices (PC <-> Mobile)
+        await pullFromSupabase(true);
+
         syncConfig.lastSync = new Date().toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         localStorage.setItem(LS_SYNC_CONFIG, JSON.stringify(syncConfig));
-        showToast(syncQueue.length === 0 ? 'Supabase cloud sync complete!' : `${syncQueue.length} items still pending sync.`, 'success');
+        if (!silent) {
+          showToast(syncQueue.length === 0 ? 'Supabase cloud sync complete!' : `${syncQueue.length} items still pending sync.`, 'success');
+        }
       } catch (err) {
-        showToast('Sync failed — will retry when net is stable.', 'info');
+        if (!silent) showToast('Sync failed — will retry when net is stable.', 'info');
       } finally {
         isSyncing = false;
         updateSyncUI();
@@ -1645,7 +1736,9 @@
         return;
       }
 
-      const invoiceId = 'HP-' + String(1001 + invoices.length);
+      // Unique invoice ID across PC & mobile using timestamp suffix so bills don't overwrite each other
+      const shortTs = String(Date.now()).slice(-4);
+      const invoiceId = 'HP-' + String(1001 + invoices.length) + '-' + shortTs;
       const now = new Date();
       const invoice = {
         id: invoiceId,
@@ -2252,7 +2345,7 @@
     }
 
     // ---------- Boot & Service Worker ----------
-    window.addEventListener('online', () => { updateSyncUI(); syncNow(); });
+    window.addEventListener('online', () => { updateSyncUI(); syncNow(true); });
     window.addEventListener('offline', () => { updateSyncUI(); showToast('Net off — offline billing active!', 'info'); });
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -2270,9 +2363,15 @@
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/service-worker.js').catch(() => {});
       }
-      if (navigator.onLine && syncConfig.url && syncConfig.anonKey && syncQueue.length > 0) {
-        syncNow();
+      if (navigator.onLine && syncConfig.url && syncConfig.anonKey) {
+        syncNow(true);
       }
+      // Auto pull & sync every 15 seconds when online
+      setInterval(() => {
+        if (navigator.onLine && syncConfig.url && syncConfig.anonKey) {
+          syncNow(true);
+        }
+      }, 15000);
     });
   </script>
 </body>
